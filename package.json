@@ -3,14 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "node scripts/copy-wasm.mjs",
+    "predev": "node scripts/copy-wasm.mjs && node scripts/generate-icons.mjs",
     "dev": "cross-env SERWIST_SUPPRESS_TURBOPACK_WARNING=1 next dev --webpack",
-    "prebuild": "node scripts/copy-wasm.mjs",
+    "prebuild": "node scripts/copy-wasm.mjs && node scripts/generate-icons.mjs",
     "build": "cross-env SERWIST_SUPPRESS_TURBOPACK_WARNING=1 next build --webpack",
     "serve:out": "npx --yes serve out -l 4173",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p src/app/tsconfig.sw.json"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/app/tsconfig.sw.json",
+    "verify": "node scripts/verify-conversions.mjs"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10",
