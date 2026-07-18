@@ -30,5 +30,7 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules"]
+  // sw.ts targets the WebWorker lib, which conflicts with "dom" here.
+  // It is type-checked separately via src/app/tsconfig.sw.json.
+  "exclude": ["node_modules", "src/app/sw.ts"]
 }

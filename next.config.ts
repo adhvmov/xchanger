@@ -1,3 +1,4 @@
+import withSerwistInit from "@serwist/next";
 import type { NextConfig } from "next";
 
 /**
@@ -25,4 +26,11 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+const withSerwist = withSerwistInit({
+  swSrc: "src/app/sw.ts",
+  swDest: "public/sw.js",
+  // The service worker only gets in the way while iterating on conversions.
+  disable: process.env.NODE_ENV === "development",
+});
+
+export default withSerwist(nextConfig);

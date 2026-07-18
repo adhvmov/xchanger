@@ -1,0 +1,14 @@
+{
+  // The service worker runs in a WebWorker scope, not the DOM. Mixing the
+  // "webworker" and "dom" libs in one project makes globals like `self` and
+  // `caches` resolve to conflicting types, so sw.ts is excluded from the app's
+  // tsconfig and type-checked against this one instead (see `npm run typecheck:sw`).
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["esnext", "webworker"],
+    "types": ["@serwist/next/typings"],
+    "noEmit": true
+  },
+  "include": ["./sw.ts"],
+  "exclude": []
+}
