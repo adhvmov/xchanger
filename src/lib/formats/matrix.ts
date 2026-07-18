@@ -16,11 +16,18 @@ import {
  * simply never appears in a dropdown.
  */
 
+/**
+ * PDF is split across two engines because the two directions have opposite
+ * constraints: writing a PDF is pure JS (pdf-lib) and runs happily in a
+ * worker, while rasterising one needs a canvas and pdf.js's own worker, so it
+ * stays on the main thread.
+ */
 export type EngineId =
   | "canvas"
   | "magick"
   | "heic"
-  | "pdf"
+  | "pdf-create"
+  | "pdf-render"
   | "document"
   | "spreadsheet"
   | "data"
@@ -52,9 +59,11 @@ export const CONVERSION_RULES: readonly ConversionRule[] = [
   // Images convert freely among themselves; the engine picked per pair below.
   { from: IMAGE_SOURCES, to: IMAGE_TARGETS, engine: "magick" },
   // Any image can be laid into a PDF page.
-  { from: IMAGE_SOURCES, to: ["pdf"], engine: "pdf" },
+  { from: IMAGE_SOURCES, to: ["pdf"], engine: "pdf-create" },
   // ...and any PDF page can be rasterised back out.
-  { from: ["pdf"], to: ["jpg", "png", "webp"], engine: "pdf" },
+  { from: ["pdf"], to: ["jpg", "png", "webp"], engine: "pdf-render" },
+  // Extracting a PDF's text layer needs the same parser as rendering.
+  { from: ["pdf"], to: ["txt"], engine: "pdf-render" },
 
   // Documents route through HTML as the common intermediate representation.
   { from: ["docx"], to: ["html", "md", "txt", "pdf"], engine: "document" },
@@ -87,15 +96,13 @@ export const CONVERSION_RULES: readonly ConversionRule[] = [
  * loading ImageMagick's WASM at all.
  */
 const CANVAS_ENCODABLE = new Set(["png", "jpg", "webp"]);
-const CANVAS_DECODABLE = new Set([
-  "png",
-  "jpg",
-  "webp",
-  "gif",
-  "bmp",
-  "svg",
-  "avif",
-]);
+/**
+ * Deliberately excludes SVG: `createImageBitmap()` on an SVG blob is
+ * unreliable outside Chrome, so vector sources are rasterised by ImageMagick
+ * instead. AVIF decode is Chrome/Safari-16+ only, which is an acceptable
+ * fast-path miss — other browsers simply fall through to magick.
+ */
+const CANVAS_DECODABLE = new Set(["png", "jpg", "webp", "gif", "bmp", "avif"]);
 
 /**
  * Picks the cheapest engine that can do the job.
