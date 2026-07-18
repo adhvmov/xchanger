@@ -43,8 +43,17 @@ could not check myself.
 ## What's verified working
 
 `npm run verify` drives the **built static export** in headless Chrome — real file
-input, real convert button — and all 22 cases pass. `npm run verify:pwa` checks
-installability separately (9/9).
+input, real convert button — and all 22 cases pass. Two more suites check the
+claims the conversion tests can't:
+
+- `npm run verify:pwa` — 9/9. Manifest fields, icons that actually resolve, and
+  the worker genuinely registering *and controlling the page*, not just being served.
+- `npm run verify:offline` — 5/5. Warms each engine online, switches Chrome to
+  offline, **reloads**, and converts again. The app shell and all four engine
+  families (ImageMagick, ffmpeg, pdf.js, pure-JS) work with no connection.
+  This one matters because the engines are deliberately *not* precached, so
+  offline support rests entirely on the runtime cache rule firing — and ffmpeg
+  was the doubtful case, since it spawns its own worker. It works.
 
 Two bugs worth knowing about, because both passed the build, passed typecheck,
 and failed only at runtime:

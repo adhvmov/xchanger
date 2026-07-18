@@ -29,6 +29,8 @@ npm run dev          # http://localhost:3000
 | `npm run typecheck` | Type-check the app *and* the service worker |
 | `npm run lint` | ESLint |
 | `npm run verify` | Drive the built export in headless Chrome and convert real files |
+| `npm run verify:pwa` | Assert the service worker registers, controls the page and precaches |
+| `npm run verify:offline` | Warm the engines, go offline, reload, and convert again |
 | `npm run desktop:dev` | Tauri desktop app in dev |
 | `npm run desktop:build` | Bundle the desktop installers |
 

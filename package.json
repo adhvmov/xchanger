@@ -16,7 +16,8 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "postbuild": "node scripts/fix-sw-manifest.mjs && node scripts/flatten-rsc-payloads.mjs",
-    "verify:pwa": "node scripts/verify-pwa.mjs"
+    "verify:pwa": "node scripts/verify-pwa.mjs",
+    "verify:offline": "node scripts/verify-offline.mjs"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10",
