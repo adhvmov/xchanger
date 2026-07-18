@@ -1,0 +1,27 @@
+[package]
+name = "omniconvert"
+version = "0.1.0"
+description = "Private, offline file converter"
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+# Tauri v2 builds the app as a library so the same code can target mobile.
+name = "omniconvert_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[profile.release]
+# The frontend does all the work here, so the Rust shell is optimised purely
+# for size — this keeps the installer small, which is the main reason to
+# prefer Tauri over Electron.
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

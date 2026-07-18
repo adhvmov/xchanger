@@ -31,6 +31,10 @@ const CASES = [
   ["notes.md", "pdf"],
   ["tone.wav", "mp3"],
   ["tone.wav", "flac"],
+  ["doc.pdf", "jpg"],
+  ["doc.pdf", "txt"],
+  ["bundle.zip", "tar"],
+  ["bundle.zip", "gz"],
 ];
 
 const browser = await puppeteer.launch({
