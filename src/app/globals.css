@@ -1,26 +1,175 @@
 @import "tailwindcss";
 
+/* next-themes toggles a `.dark` class on <html>, so dark mode is class-driven
+   rather than media-driven — users can override their OS preference. */
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design tokens. Names follow the shadcn/ui convention so components dropped
+ * in from that ecosystem theme themselves with no rewiring.
+ *
+ * The palette is a restrained neutral canvas with a single neon-mint accent.
+ * One accent, used only for the primary action, is what keeps a tool-first
+ * layout from turning into a dashboard.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: oklch(0.99 0.002 250);
+  --foreground: oklch(0.19 0.01 260);
+
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+
+  /* Mint reads as neon on dark; on light it is darkened for AA contrast
+     against white, since the same token paints the primary button. */
+  --primary: oklch(0.62 0.14 175);
+  --primary-foreground: oklch(0.99 0.01 175);
+
+  --secondary: oklch(0.96 0.004 250);
+  --secondary-foreground: oklch(0.25 0.01 260);
+
+  --muted: oklch(0.96 0.004 250);
+  --muted-foreground: oklch(0.52 0.012 260);
+
+  --accent: oklch(0.95 0.02 175);
+  --accent-foreground: oklch(0.28 0.05 175);
+
+  --destructive: oklch(0.58 0.21 27);
+  --destructive-foreground: oklch(0.99 0.01 27);
+
+  --success: oklch(0.6 0.14 155);
+  --warning: oklch(0.72 0.15 75);
+
+  --border: oklch(0.92 0.005 260);
+  --input: oklch(0.92 0.005 260);
+  --ring: oklch(0.62 0.14 175);
+
+  --radius: 1rem;
+}
+
+.dark {
+  --background: oklch(0.16 0.012 265);
+  --foreground: oklch(0.96 0.005 250);
+
+  /* Cards sit *above* the background rather than below it, so elevation
+     reads without heavy shadows (which are near-invisible on dark). */
+  --card: oklch(0.21 0.014 265);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.21 0.014 265);
+  --popover-foreground: var(--foreground);
+
+  --primary: oklch(0.82 0.17 168);
+  --primary-foreground: oklch(0.18 0.03 168);
+
+  --secondary: oklch(0.26 0.015 265);
+  --secondary-foreground: oklch(0.96 0.005 250);
+
+  --muted: oklch(0.26 0.015 265);
+  --muted-foreground: oklch(0.68 0.015 260);
+
+  --accent: oklch(0.3 0.04 168);
+  --accent-foreground: oklch(0.9 0.12 168);
+
+  --destructive: oklch(0.64 0.19 25);
+  --destructive-foreground: oklch(0.98 0.01 25);
+
+  --success: oklch(0.75 0.16 158);
+  --warning: oklch(0.8 0.15 78);
+
+  --border: oklch(0.3 0.015 265);
+  --input: oklch(0.32 0.015 265);
+  --ring: oklch(0.82 0.17 168);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--font-sans-latin), var(--font-sans-arabic), ui-sans-serif,
+    system-ui, sans-serif;
+  --font-mono: var(--font-mono-latin), ui-monospace, monospace;
+
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 0.35rem);
+  --radius-sm: calc(var(--radius) - 0.55rem);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* A single visible focus treatment everywhere, so keyboard users get the
+     same affordance on buttons, links, inputs and the dropzone alike. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  /* Arabic sets a slightly larger size: at equal px, Arabic script reads
+     smaller than Latin because of its lower x-height equivalent. */
+  [lang="ar"] body {
+    font-size: 1.05em;
+    line-height: 1.85;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer utilities {
+  /* Logical-property helpers so layouts mirror correctly under dir="rtl"
+     without a parallel set of RTL styles. */
+  .ps-gutter {
+    padding-inline-start: 1rem;
+  }
+  .pe-gutter {
+    padding-inline-end: 1rem;
+  }
+
+  /* Icons that encode direction (arrows, chevrons) must flip in RTL;
+     logos and status glyphs must not. Opt in explicitly. */
+  [dir="rtl"] .rtl-flip {
+    transform: scaleX(-1);
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
