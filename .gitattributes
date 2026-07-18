@@ -1,0 +1,14 @@
+# Test fixtures are compared byte-for-byte by the verification script, so line
+# endings must never be rewritten on checkout — a CRLF-converted CSV changes the
+# file's size and its parsed content.
+testdata/** -text
+
+# Explicitly binary, so git never attempts any conversion or diffing.
+*.png binary
+*.wav binary
+*.webm binary
+*.zip binary
+*.pdf binary
+*.wasm binary
+*.ico binary
+*.icns binary
