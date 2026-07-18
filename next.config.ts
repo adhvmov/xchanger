@@ -31,6 +31,32 @@ const withSerwist = withSerwistInit({
   swDest: "public/sw.js",
   // The service worker only gets in the way while iterating on conversions.
   disable: process.env.NODE_ENV === "development",
+  exclude: [/\.map$/],
+  /**
+   * Fixes two problems with the generated precache manifest.
+   *
+   * 1. On Windows, serwist emits nested public/ assets with backslash
+   *    separators ("/wasm\\magick.wasm"). That URL cannot be fetched, so
+   *    service-worker installation dies with "Cache.put() encountered a
+   *    network error" and the worker is stuck installing forever — the PWA
+   *    silently never installs. `exclude` cannot work around it either, since
+   *    the patterns are matched against these same mangled paths.
+   *
+   * 2. The engine binaries total ~60MB (ffmpeg-core.wasm alone is 32MB).
+   *    Precaching them would download the lot during install on a visitor's
+   *    first page view, defeating the lazy-loading the whole app is built
+   *    around. They are runtime-cached on first actual use instead (see the
+   *    /wasm/ rule in src/app/sw.ts), so offline support is unchanged once a
+   *    user has actually run a conversion.
+   */
+  manifestTransforms: [
+    (entries) => ({
+      manifest: entries
+        .map((entry) => ({ ...entry, url: entry.url.replace(/\\/g, "/") }))
+        .filter((entry) => !entry.url.startsWith("/wasm/")),
+      warnings: [],
+    }),
+  ],
 });
 
 export default withSerwist(nextConfig);

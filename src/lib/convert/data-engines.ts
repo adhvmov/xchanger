@@ -346,12 +346,20 @@ async function convertDocument(
     case "txt":
       return [output(htmlToText(html), fileName, "txt")];
     case "md": {
-      const TurndownService = (await import("turndown")).default;
+      const [{ default: TurndownService }, { default: domino }] =
+        await Promise.all([import("turndown"), import("@mixmark-io/domino")]);
+
       const turndown = new TurndownService({
         headingStyle: "atx",
         codeBlockStyle: "fenced",
       });
-      return [output(turndown.turndown(html), fileName, "md")];
+
+      // Turndown parses HTML strings with DOMParser, which does not exist in a
+      // Web Worker — passing the string directly throws "document is not
+      // defined". Domino is a standalone DOM implementation, so we build the
+      // tree ourselves and hand Turndown a real node instead.
+      const documentBody = domino.createWindow(html).document.body;
+      return [output(turndown.turndown(documentBody), fileName, "md")];
     }
     case "pdf":
       return [await textToPdf(htmlToText(html), fileName)];

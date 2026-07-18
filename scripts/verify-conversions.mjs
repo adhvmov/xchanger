@@ -35,6 +35,11 @@ const CASES = [
   ["table.csv", "xlsx"],
   ["notes.md", "html"],
   ["notes.md", "pdf"],
+  // mammoth is primarily a Node library with a separate browser entry point,
+  // so these assert that the bundler resolved it correctly inside the worker.
+  ["sample.docx", "html"],
+  ["sample.docx", "pdf"],
+  ["sample.docx", "md"],
   ["tone.wav", "mp3"],
   ["tone.wav", "flac"],
   ["doc.pdf", "jpg"],
