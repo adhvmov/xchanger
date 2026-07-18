@@ -1,36 +1,164 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# OmniConvert
 
-## Getting Started
+A file converter that runs **entirely in your browser**. Images, documents,
+spreadsheets, structured data, audio, video and archives — converted on your own
+machine, with no server involved at any point.
 
-First, run the development server:
+There is no backend. There is no upload. There is no account. The app is a static
+bundle plus a set of WebAssembly engines that execute in Web Workers on your device.
+
+---
+
+## Quick start
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev          # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`predev` and `prebuild` copy the engine binaries out of `node_modules` into
+`public/wasm/` and generate the PWA icons, so a fresh clone works with no extra steps.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Commands
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Dev server on :3000 |
+| `npm run build` | Static export into `out/` |
+| `npm run serve:out` | Serve the built export on :4173 |
+| `npm run typecheck` | Type-check the app *and* the service worker |
+| `npm run lint` | ESLint |
+| `npm run verify` | Drive the built export in headless Chrome and convert real files |
+| `npm run desktop:dev` | Tauri desktop app in dev |
+| `npm run desktop:build` | Bundle the desktop installers |
 
-## Learn More
+### Web / PWA
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run build        # -> out/  (fully static, deploy anywhere)
+npm run serve:out    # verify the export locally
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`out/` is plain files. Deploy it to Netlify, Cloudflare Pages, GitHub Pages, S3 or
+any static host. Nothing needs Node at runtime.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The PWA installs from any browser that supports it: the manifest, service worker,
+icons and offline support are all wired up. Once an engine's WASM has been fetched
+it is cached, so conversions keep working with no connection.
 
-## Deploy on Vercel
+### Desktop (Tauri)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Requires the Rust toolchain — install it once from <https://rustup.rs>:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run desktop:dev      # dev window against the Next dev server
+npm run desktop:build    # installers in src-tauri/target/release/bundle/
+```
+
+The Rust shell is intentionally almost empty. Conversions run in the webview
+exactly as they do on the web, so the desktop build cannot drift from the web
+build and there is no IPC surface to secure.
+
+---
+
+## How it works
+
+### Static export shapes everything
+
+The app is built with `output: "export"`. No server means no custom response
+headers, which means **no COOP/COEP**, which means **no `SharedArrayBuffer`**.
+That is why the ffmpeg engine uses the single-threaded `@ffmpeg/core` build:
+slower on large video, but it works on any host with zero isolation setup.
+
+### Conversion support is directional, not symmetric
+
+`src/lib/formats/catalog.ts` tracks `decode` and `encode` separately per format.
+HEIC, AVIF, SVG and DOCX can be read but not written in a browser, so the UI —
+which derives its target list from `encode` — simply never offers a direction that
+would fail. The format table on `/formats` states these limits explicitly.
+
+### Engines normalise their own sources
+
+Routing is one engine per pair (`resolveEngine`). Where a conversion genuinely
+needs two stages, the engine handles it internally: the image worker unpacks HEIC
+to PNG with libheif before handing off to canvas or ImageMagick, so `heic → tiff`
+works without any pipeline machinery.
+
+| Engine | Handles |
+| --- | --- |
+| Canvas (`OffscreenCanvas`) | png/jpg/webp fast path — no WASM download at all |
+| ImageMagick WASM | tiff, ico, bmp, gif, svg rasterisation, everything else |
+| heic2any (libheif) | HEIC/HEIF sources |
+| pdf-lib | PDF *generation* (images → PDF, text → PDF) |
+| pdf.js | PDF *rasterisation* and text extraction |
+| mammoth / marked / turndown | docx, md, html, txt, rtf |
+| SheetJS | xlsx, xls, csv, tsv, ods |
+| js-yaml / fast-xml-parser / @iarna/toml / papaparse | json ↔ yaml ↔ xml ↔ toml ↔ csv |
+| ffmpeg.wasm | all audio and video, plus video → gif |
+| fflate + a small tar implementation | zip, tar, gz |
+
+### Worker placement is per-engine, on purpose
+
+Most engines run in a Web Worker. ffmpeg.wasm and pdf.js do **not** — both already
+manage their own internal workers, and wrapping them would create nested workers,
+which Safari has historically broken. Forcing a uniform "everything in my worker"
+abstraction would trade a real bug for a tidier diagram.
+
+### Memory
+
+Object URLs are revoked when a job is removed, `ImageBitmap`s are closed after use,
+ffmpeg's virtual filesystem is emptied after every job, and the ZIP download streams
+rather than holding two copies of every output in memory. These matter at batch size,
+not on one file.
+
+---
+
+## Privacy
+
+- No network request ever carries a user's file. There is no endpoint to carry it to.
+- The WASM engines are **self-hosted**, not pulled from a CDN — a third party would
+  otherwise learn which conversions you run.
+- Converted outputs are mirrored into IndexedDB so a refresh doesn't lose work, and
+  that store is **wiped whenever a new session starts**. `localStorage` is never used
+  for file data.
+
+## SEO
+
+63 conversion pairs each get a statically generated landing page in English and
+Arabic (126 pages), with unique copy, FAQ, JSON-LD (`SoftwareApplication`,
+`FAQPage`, `BreadcrumbList`), canonical URLs and `hreflang` alternates, plus a
+generated `sitemap.xml` and `robots.txt`.
+
+The pair list is **hand-curated**, not the full matrix product. Every supported
+pair works in the app; only conversions people actually search for get a page.
+Cross-multiplying the matrix would emit hundreds of pages nobody wants, which
+dilutes internal links and reads as doorway spam.
+
+## Project layout
+
+```
+src/
+  app/                 routes: /, /ar/, /convert/[pair]/, /formats/, sitemap, robots, manifest
+  components/          UI — converter widget, queue, shell
+  lib/
+    convert/           engines + worker client + job runner
+    formats/           format catalog, conversion matrix, type detection
+    seo/               curated pairs, per-pair copy, JSON-LD
+    store/             Zustand queue + session-scoped IndexedDB
+  workers/             image.worker.ts, data.worker.ts
+scripts/               wasm copy, icon generation, e2e verification
+src-tauri/             desktop shell
+```
+
+## Verification
+
+`npm run verify` drives the **built static export** in headless Chrome — picking
+files through the real file input and clicking the real convert button — because
+worker chunk URLs and WASM asset paths resolve differently once exported. That is
+exactly the class of bug the dev server hides.
+
+```bash
+npm run build
+npm run serve:out &
+npm run verify -- http://localhost:4173 ./testdata
+```

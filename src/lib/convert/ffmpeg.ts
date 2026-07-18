@@ -155,6 +155,41 @@ function buildArgs(
   return args;
 }
 
+/**
+ * Turns ffmpeg's log tail into a message that tells the user what to do.
+ *
+ * The generic "conversion failed" is almost always unhelpful here, because the
+ * common causes are specific and actionable — most often asking for audio from
+ * a video that has none.
+ */
+function explainFailure(log: string[], request: ConvertRequest): string {
+  const tail = log.join("\n");
+  const targetIsAudio = getFormat(request.to)?.category === "audio";
+
+  if (
+    targetIsAudio &&
+    /does not contain any stream|Output file .* is empty|Stream map .* matches no streams/i.test(
+      tail,
+    )
+  ) {
+    return `This ${request.from.toUpperCase()} file has no audio track, so there is nothing to extract to ${request.to.toUpperCase()}.`;
+  }
+
+  if (/Invalid data found when processing input|moov atom not found/i.test(tail)) {
+    return "This media file appears to be damaged or incomplete.";
+  }
+
+  if (/Unknown encoder|Encoder .* not found/i.test(tail)) {
+    return `This build of the media engine cannot encode ${request.to.toUpperCase()}.`;
+  }
+
+  if (/Out of memory|memory access out of bounds/i.test(tail)) {
+    return "The browser ran out of memory converting this file. Try a smaller file, or trim it first.";
+  }
+
+  return "The media file couldn't be converted — it may use an unsupported codec.";
+}
+
 export async function convertWithFfmpeg(
   request: ConvertRequest,
   onProgress: ProgressFn,
@@ -172,6 +207,16 @@ export async function convertWithFfmpeg(
   };
   ffmpeg.on("progress", handleProgress);
 
+  // ffmpeg only ever reports a numeric exit code, so its log is the sole
+  // source of *why* a job failed. Keeping the tail lets us turn the most
+  // common failures into messages that tell the user what to do.
+  const log: string[] = [];
+  const handleLog = ({ message }: { message: string }) => {
+    log.push(message);
+    if (log.length > 40) log.shift();
+  };
+  ffmpeg.on("log", handleLog);
+
   const abort = () => ffmpeg.terminate();
   signal?.addEventListener("abort", abort, { once: true });
 
@@ -182,10 +227,7 @@ export async function convertWithFfmpeg(
       buildArgs(inputName, outputName, request.from, request.to, request.options),
     );
     if (exitCode !== 0) {
-      throw new ConvertError(
-        "The media file couldn't be converted — it may use an unsupported codec.",
-        "encode-failed",
-      );
+      throw new ConvertError(explainFailure(log, request), "encode-failed");
     }
 
     const data = await ffmpeg.readFile(outputName);
@@ -204,6 +246,7 @@ export async function convertWithFfmpeg(
     ];
   } finally {
     ffmpeg.off("progress", handleProgress);
+    ffmpeg.off("log", handleLog);
     signal?.removeEventListener("abort", abort);
     // ffmpeg's virtual filesystem persists between runs, so a large batch
     // would otherwise accumulate every input and output in memory.

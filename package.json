@@ -14,7 +14,8 @@
     "verify": "node scripts/verify-conversions.mjs",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "postbuild": "node scripts/flatten-rsc-payloads.mjs"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10",

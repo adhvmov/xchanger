@@ -17,7 +17,13 @@ import puppeteer from "puppeteer";
 const BASE_URL = process.argv[2] ?? "http://localhost:4173";
 const FIXTURES = resolve(process.argv[3] ?? "testdata");
 
-/** [fixture file, target format] pairs to exercise. */
+/**
+ * [fixture, target] pairs, optionally with `expectError`.
+ *
+ * An expected error is a real assertion, not a skip: the generated clip has no
+ * audio track, so asking for MP3 *should* fail — and it should fail with a
+ * message that says why, rather than a generic one.
+ */
 const CASES = [
   ["sample.png", "jpg"],
   ["sample.png", "webp"],
@@ -35,6 +41,11 @@ const CASES = [
   ["doc.pdf", "txt"],
   ["bundle.zip", "tar"],
   ["bundle.zip", "gz"],
+  // Video is the slowest path by far; these run last so a timeout here
+  // doesn't mask results from every other engine.
+  ["clip.webm", "mp4"],
+  ["clip.webm", "gif"],
+  ["clip.webm", "mp3", { expectError: /has no audio track/i }],
 ];
 
 const browser = await puppeteer.launch({
@@ -48,7 +59,7 @@ let failures = 0;
 try {
   console.log(`fixtures: ${readdirSync(FIXTURES).join(", ")}\n`);
 
-  for (const [fixture, target] of CASES) {
+  for (const [fixture, target, options = {}] of CASES) {
     const page = await browser.newPage();
     const consoleErrors = [];
     page.on("pageerror", (error) => consoleErrors.push(error.message));
@@ -97,6 +108,37 @@ try {
         convert.click();
       });
 
+      if (options.expectError) {
+        // Wait for the job to reach a terminal state, then assert the message.
+        await page.waitForFunction(
+          () =>
+            [...document.querySelectorAll(".text-destructive")].some(
+              (el) => (el.textContent ?? "").trim().length > 8,
+            ) || document.querySelector("a[download]"),
+          { timeout: 120_000 },
+        );
+
+        const message = await page.evaluate(() =>
+          [...document.querySelectorAll(".text-destructive")]
+            .map((el) => el.textContent?.trim())
+            .filter((text) => text && text !== "Failed")
+            .join(" | "),
+        );
+
+        if (!options.expectError.test(message)) {
+          throw new Error(
+            `expected an error matching ${options.expectError}, got: ${message || "(success)"}`,
+          );
+        }
+
+        results.push({
+          case: `${fixture} -> ${target}`,
+          status: "PASS",
+          detail: `correctly rejected: ${message}`,
+        });
+        continue;
+      }
+
       // A download link only appears once the job genuinely succeeded.
       await page.waitForSelector("a[download]", { timeout: 120_000 });
 
@@ -118,11 +160,15 @@ try {
       });
     } catch (error) {
       failures += 1;
+      // Collect every destructive-styled node, not just the first: the first
+      // is the "Failed" status badge, and the actual message follows it.
       const errorText = await page
-        .evaluate(() => {
-          const el = document.querySelector(".text-destructive");
-          return el?.textContent?.trim() ?? "";
-        })
+        .evaluate(() =>
+          [...document.querySelectorAll(".text-destructive")]
+            .map((el) => el.textContent?.trim())
+            .filter((text) => text && text !== "Failed")
+            .join(" | "),
+        )
         .catch(() => "");
 
       results.push({

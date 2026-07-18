@@ -1,0 +1,154 @@
+# Morning notes
+
+Built overnight. It builds, it exports, and the conversions genuinely work —
+verified by driving the built export in a real browser, not just by typechecking.
+
+```bash
+npm install
+npm run dev            # http://localhost:3000
+```
+
+---
+
+## Two things that need *your* hands
+
+**1. Your C: drive is completely full — 0 bytes free.**
+This broke `npm install` partway through the night with `ENOSPC`. I worked around
+it by pointing npm's cache at the D: drive rather than deleting anything of yours:
+
+```
+npm config set cache "D:\npm-cache"
+```
+
+Your original 13GB cache is still sitting at `C:\Users\DELL\AppData\Local\npm-cache`
+and is safe to delete whenever you like. A full system drive will keep causing
+odd failures well beyond this project, so it's worth clearing regardless.
+
+**2. Rust isn't installed, so I could not run the desktop build.**
+Everything else for Tauri is in place and `tauri info` validates the config —
+WebView2 and the MSVC build tools are both present, only the toolchain is missing.
+Install once from <https://rustup.rs>, then:
+
+```bash
+npm run desktop:dev
+npm run desktop:build
+```
+
+I scaffolded `src-tauri/` fully (config, Cargo.toml, entry points, all platform
+icons), but **`tauri build` is unverified** — that's the one item in the brief I
+could not check myself.
+
+---
+
+## What's verified working
+
+`npm run verify` drives the **built static export** in headless Chrome — real file
+input, real convert button — and all 19 cases pass:
+
+| Conversion | Engine |
+| --- | --- |
+| png → jpg, webp | Canvas (`OffscreenCanvas`), no WASM at all |
+| png → tiff | ImageMagick WASM |
+| png → pdf | pdf-lib |
+| pdf → jpg (multi-page), pdf → txt | pdf.js |
+| json → yaml, json → xml | js-yaml / fast-xml-parser |
+| csv → json, csv → xlsx | papaparse / SheetJS |
+| md → html, md → pdf | marked / turndown / pdf-lib |
+| wav → mp3, wav → flac | ffmpeg.wasm |
+| webm → mp4, webm → gif | ffmpeg.wasm |
+| zip → tar, zip → gz | fflate + hand-rolled tar |
+| webm → mp3 on a silent clip | **correctly refused**, with a message saying why |
+
+That last row is an assertion, not a skip: the fixture has no audio track, and the
+app is expected to explain that rather than fail generically.
+
+Also checked: `npm run build` and `npm run lint` are clean, `tsc --noEmit` passes
+for both the app and the service worker, and five pages across both locales load
+with **zero console errors and zero failed requests**.
+
+Fixtures live in `testdata/` (88KB, committed) so verification runs from a fresh clone.
+
+## What's stubbed, limited, or deliberately excluded
+
+Nothing is faked. Where something can't be done properly in a browser, it's
+excluded from the format catalog so the UI never offers it:
+
+- **HEIC / AVIF / SVG output** — no browser can encode these. HEIC and AVIF have no
+  encoder available client-side, and "SVG output" would mean bitmap tracing, which
+  is a different problem entirely. All three work fine as *sources*.
+- **DOCX output** — mammoth reads DOCX well; writing valid OOXML has no good
+  client-side library. DOCX → pdf/html/md/txt all work.
+- **HTML → PDF is text-only.** Faithful HTML-to-PDF needs a layout engine
+  (html2canvas + a DOM), which cannot run in a worker. I chose clean, selectable
+  text over a screenshot of a document. `jsPDF`/`html2canvas` are therefore *not*
+  used — pdf-lib does the job better for this. If you want visual fidelity later,
+  that's a main-thread engine and a deliberate trade.
+- **RTF is best-effort** — control words are stripped to text; styling is lost.
+- **PSD, CAD, DRM media** — out of scope, and stated as such on `/formats`.
+- **Large video is slow.** Inherent to single-threaded ffmpeg.wasm (see below).
+
+## Decisions you may want to revisit
+
+**Webpack, not Turbopack.** `@serwist/next` is a webpack plugin and Next 16
+defaults to Turbopack, which failed the build outright. Both `dev` and `build` are
+pinned to `--webpack`. Keeping them on the *same* bundler also matters here: worker
+chunk URLs and WASM paths are exactly what differs between the two. If you'd rather
+have Turbopack, the path is serwist's configurator mode or `@serwist/turbopack`.
+
+**Single-threaded ffmpeg.** The multi-threaded core needs `SharedArrayBuffer`,
+which needs COOP/COEP response headers, which a static export cannot send. This is
+a hard constraint of the "no backend" requirement, not a tuning choice. If you ever
+put this behind a host that can set headers, switching to `@ffmpeg/core-mt` is the
+single biggest video performance win available.
+
+**63 SEO pages, not ~300.** The supported matrix cross-multiplied would be a few
+hundred pages, most of them junk nobody searches for (`bmp-to-tiff`). Every
+supported pair still works in the app; only curated pairs get a page. Add more in
+`src/lib/seo/pairs.ts` — they're validated against `canConvert`, so a page can
+never exist for a conversion that would fail.
+
+**`xlsx` is npm's 0.18.5**, which is the deprecated/vulnerable line — SheetJS moved
+distribution to their own CDN. For a tool that never sends data anywhere it's a
+low-risk call, but if you want it clean, install from
+`https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`.
+
+**`scripts/flatten-rsc-payloads.mjs` is a workaround.** Next 16 writes RSC prefetch
+payloads as a nested directory tree but the client requests them dot-joined, so
+every `<Link>` prefetch 404'd. The script copies each payload to the flat name.
+It only adds files — if a future Next release fixes the naming, delete the script.
+
+## Known rough edges
+
+- One lint warning remains: TanStack Virtual's `useVirtualizer` can't be memoized
+  by React Compiler, so the queue list component is skipped for auto-memoization.
+  Harmless, and unavoidable short of dropping the library.
+- Video conversion beyond a few MB will be genuinely slow. There's a size warning
+  in the UI, but no chunking — a very large video will take minutes.
+- The Arabic translation is mine and reads correctly, but a native reviewer would
+  likely tighten the marketing copy.
+- I couldn't test HEIC end-to-end — no HEIC fixture I could generate locally. The
+  code path is wired (heic2any → PNG → canvas/magick) but is the one *image* path
+  not covered by `npm run verify`. Drop an iPhone photo in to confirm.
+
+## Suggested next steps
+
+1. Install Rust and confirm `npm run desktop:build` produces installers.
+2. Test with a real HEIC photo and a large (100MB+) video — the two paths I
+   couldn't exercise.
+3. Set `NEXT_PUBLIC_SITE_URL` to the real domain before deploying; canonical URLs
+   and the sitemap currently default to `https://omniconvert.app`.
+4. Deploy `out/` anywhere static, then run Lighthouse — the landing pages are light
+   and defer all WASM, so LCP should be strong, but I haven't measured it.
+5. Consider adding image EXIF stripping as an explicit privacy feature; it fits the
+   product's positioning and is a small change in the image engine.
+
+## Commit log
+
+Twelve commits, each a working state. Notable ones:
+
+- `Scaffold Next.js 16 app configured for static export` — locked the export
+  contract before any heavy dependency landed.
+- `Wire up serwist service worker on the webpack build path` — the Turbopack fight.
+- `Load the UMD ffmpeg core instead of the ESM build` — built and typechecked
+  cleanly, failed only at runtime. Exactly why the verification script drives the
+  real export instead of trusting the dev server.

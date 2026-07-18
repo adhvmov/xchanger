@@ -59,12 +59,14 @@ export function SiteHeader({
 
 function ThemeToggle({ label }: { label: string }) {
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
 
-  // The server has no idea which theme will apply, so the icon is only
-  // rendered after mount — otherwise it hydrates showing the wrong one.
-  React.useEffect(() => setMounted(true), []);
-
+  // Both icons are always rendered and CSS picks which one is visible.
+  //
+  // The usual approach — a `mounted` flag set in an effect — exists because
+  // the server cannot know the user's theme, so rendering the icon from state
+  // would hydrate wrong. Deciding it in CSS sidesteps that entirely: there is
+  // no hydration mismatch to paper over, no extra render pass, and the correct
+  // icon is painted on the very first frame instead of flashing after mount.
   return (
     <Button
       variant="ghost"
@@ -72,11 +74,8 @@ function ThemeToggle({ label }: { label: string }) {
       aria-label={label}
       onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
     >
-      {mounted && resolvedTheme === "dark" ? (
-        <Sun aria-hidden />
-      ) : (
-        <Moon aria-hidden />
-      )}
+      <Moon className="dark:hidden" aria-hidden />
+      <Sun className="hidden dark:block" aria-hidden />
     </Button>
   );
 }

@@ -34,23 +34,29 @@ const STATUS_STYLES: Record<QueueJob["status"], string> = {
 
 /** A small preview for image sources; other types show a format badge. */
 function Thumbnail({ job }: { job: QueueJob }) {
-  const [url, setUrl] = React.useState<string>();
+  // HEIC has no browser decoder, so an <img> would render a broken icon.
+  const canPreview = job.from?.category === "image" && job.from.id !== "heic";
+
+  // Derived during render rather than assigned via an effect, so the preview
+  // is present on the first paint instead of appearing a frame later. The
+  // effect below exists purely to release the handle.
+  const url = React.useMemo(
+    () => (canPreview ? URL.createObjectURL(job.file) : undefined),
+    [canPreview, job.file],
+  );
 
   React.useEffect(() => {
-    if (job.from?.category !== "image") return;
-    // SVG and HEIC won't render in an <img> reliably, so skip the preview
-    // rather than showing a broken image icon.
-    if (job.from.id === "heic") return;
-
-    const objectUrl = URL.createObjectURL(job.file);
-    setUrl(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [job.file, job.from]);
+    if (!url) return;
+    // Object URLs are never garbage collected — without this, scrolling a
+    // few hundred queued images pins every one of them in memory.
+    return () => URL.revokeObjectURL(url);
+  }, [url]);
 
   if (url) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element -- object URLs can't
-      // go through next/image, which is disabled under static export anyway.
+      /* eslint-disable-next-line @next/next/no-img-element --
+         next/image cannot load a blob: URL, and its optimizer is disabled
+         under static export regardless. */
       <img
         src={url}
         alt=""

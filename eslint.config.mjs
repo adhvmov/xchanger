@@ -12,6 +12,15 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+
+    // Generated or vendored bundles. public/sw.js is emitted by serwist at
+    // build time, and public/wasm/** is copied verbatim out of node_modules
+    // by scripts/copy-wasm.mjs — linting third-party minified output produces
+    // thousands of findings that can never be acted on.
+    "public/sw.js",
+    "public/sw.js.map",
+    "public/wasm/**",
+    "src-tauri/**",
   ]),
 ]);
 

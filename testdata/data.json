@@ -1,0 +1,12 @@
+{
+  "project": "OmniConvert",
+  "private": true,
+  "engines": [
+    "canvas",
+    "magick",
+    "ffmpeg"
+  ],
+  "meta": {
+    "version": 1
+  }
+}
