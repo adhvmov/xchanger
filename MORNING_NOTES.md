@@ -43,7 +43,24 @@ could not check myself.
 ## What's verified working
 
 `npm run verify` drives the **built static export** in headless Chrome — real file
-input, real convert button — and all 19 cases pass:
+input, real convert button — and all 22 cases pass. `npm run verify:pwa` checks
+installability separately (9/9).
+
+Two bugs worth knowing about, because both passed the build, passed typecheck,
+and failed only at runtime:
+
+- **The PWA never actually installed.** On Windows, serwist writes nested
+  `public/` assets into the precache manifest with backslashes
+  (`/wasm\magick.wasm`). That URL can't be fetched, so worker installation died
+  with a `Cache.put()` network error and sat in `installing` forever — while the
+  manifest, icons and `sw.js` all looked perfectly healthy from outside. Repaired
+  in `scripts/fix-sw-manifest.mjs`; serwist's own `exclude`/`manifestTransforms`
+  hooks can't reach it. Nothing was registering the worker either.
+- **Every HTML→Markdown conversion crashed** with `document is not defined`.
+  Turndown parses HTML with `DOMParser`, which doesn't exist in a Web Worker. It
+  now gets a real node built by `domino`.
+
+The verified matrix:
 
 | Conversion | Engine |
 | --- | --- |
@@ -53,7 +70,8 @@ input, real convert button — and all 19 cases pass:
 | pdf → jpg (multi-page), pdf → txt | pdf.js |
 | json → yaml, json → xml | js-yaml / fast-xml-parser |
 | csv → json, csv → xlsx | papaparse / SheetJS |
-| md → html, md → pdf | marked / turndown / pdf-lib |
+| md → html, md → pdf | marked / pdf-lib |
+| docx → html, docx → pdf, docx → md | mammoth / turndown + domino |
 | wav → mp3, wav → flac | ffmpeg.wasm |
 | webm → mp4, webm → gif | ffmpeg.wasm |
 | zip → tar, zip → gz | fflate + hand-rolled tar |
@@ -112,10 +130,15 @@ distribution to their own CDN. For a tool that never sends data anywhere it's a
 low-risk call, but if you want it clean, install from
 `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`.
 
-**`scripts/flatten-rsc-payloads.mjs` is a workaround.** Next 16 writes RSC prefetch
-payloads as a nested directory tree but the client requests them dot-joined, so
-every `<Link>` prefetch 404'd. The script copies each payload to the flat name.
-It only adds files — if a future Next release fixes the naming, delete the script.
+**Two postbuild scripts are workarounds for upstream bugs**, and both should be
+deleted if the upstream fixes land:
+
+- `scripts/flatten-rsc-payloads.mjs` — Next 16 writes RSC prefetch payloads as a
+  nested directory tree but the client requests them dot-joined, so every
+  `<Link>` prefetch 404'd. Only adds files, so it's harmless once fixed.
+- `scripts/fix-sw-manifest.mjs` — the serwist Windows path bug above. This one
+  edits string literals inside the minified worker, so if a serwist upgrade
+  changes the manifest format, `npm run verify:pwa` is what will tell you.
 
 ## Known rough edges
 
@@ -128,13 +151,16 @@ It only adds files — if a future Next release fixes the naming, delete the scr
   likely tighten the marketing copy.
 - I couldn't test HEIC end-to-end — no HEIC fixture I could generate locally. The
   code path is wired (heic2any → PNG → canvas/magick) but is the one *image* path
-  not covered by `npm run verify`. Drop an iPhone photo in to confirm.
+  not covered by `npm run verify`. Drop an iPhone photo in to confirm. Given that
+  two of the three engine paths I *did* newly cover turned out to be broken, I'd
+  treat this as genuinely unknown rather than probably-fine.
 
 ## Suggested next steps
 
 1. Install Rust and confirm `npm run desktop:build` produces installers.
 2. Test with a real HEIC photo and a large (100MB+) video — the two paths I
-   couldn't exercise.
+   couldn't exercise. Add a HEIC fixture to `testdata/` while you're there so
+   `npm run verify` covers it permanently.
 3. Set `NEXT_PUBLIC_SITE_URL` to the real domain before deploying; canonical URLs
    and the sitemap currently default to `https://omniconvert.app`.
 4. Deploy `out/` anywhere static, then run Lighthouse — the landing pages are light
