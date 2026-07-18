@@ -29,6 +29,8 @@ const CASES = [
   ["table.csv", "xlsx"],
   ["notes.md", "html"],
   ["notes.md", "pdf"],
+  ["tone.wav", "mp3"],
+  ["tone.wav", "flac"],
 ];
 
 const browser = await puppeteer.launch({

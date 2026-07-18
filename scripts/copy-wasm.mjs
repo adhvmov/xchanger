@@ -24,12 +24,16 @@ const ASSETS = [
     from: "node_modules/@imagemagick/magick-wasm/dist/magick.wasm",
     to: "magick.wasm",
   },
+  // The UMD build, not the ESM one: @ffmpeg/ffmpeg loads the core inside a
+  // classic worker via importScripts(), which cannot evaluate an ES module.
+  // Pointing coreURL at dist/esm fails at runtime with "Could not load the
+  // media engine" rather than at build time.
   {
-    from: "node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.js",
+    from: "node_modules/@ffmpeg/core/dist/umd/ffmpeg-core.js",
     to: "ffmpeg-core.js",
   },
   {
-    from: "node_modules/@ffmpeg/core/dist/esm/ffmpeg-core.wasm",
+    from: "node_modules/@ffmpeg/core/dist/umd/ffmpeg-core.wasm",
     to: "ffmpeg-core.wasm",
   },
   {
