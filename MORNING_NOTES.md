@@ -79,8 +79,9 @@ The verified matrix:
 | pdf → jpg (multi-page), pdf → txt | pdf.js |
 | json → yaml, json → xml | js-yaml / fast-xml-parser |
 | csv → json, csv → xlsx | papaparse / SheetJS |
-| md → html, md → pdf | marked / pdf-lib |
+| md → html, md → pdf | marked / html2canvas + jsPDF |
 | docx → html, docx → pdf, docx → md | mammoth / turndown + domino |
+| styled html → pdf | html2canvas + jsPDF, colours and layout preserved |
 | wav → mp3, wav → flac | ffmpeg.wasm |
 | webm → mp4, webm → gif | ffmpeg.wasm |
 | zip → tar, zip → gz | fflate + hand-rolled tar |
@@ -105,11 +106,11 @@ excluded from the format catalog so the UI never offers it:
   is a different problem entirely. All three work fine as *sources*.
 - **DOCX output** — mammoth reads DOCX well; writing valid OOXML has no good
   client-side library. DOCX → pdf/html/md/txt all work.
-- **HTML → PDF is text-only.** Faithful HTML-to-PDF needs a layout engine
-  (html2canvas + a DOM), which cannot run in a worker. I chose clean, selectable
-  text over a screenshot of a document. `jsPDF`/`html2canvas` are therefore *not*
-  used — pdf-lib does the job better for this. If you want visual fidelity later,
-  that's a main-thread engine and a deliberate trade.
+- **Document → PDF is rendered, so its text is not selectable.** It preserves
+  colours, headings, tables and layout by laying the document out in an offscreen
+  iframe and painting it — which means each page is an image. No browser API emits
+  a styled *text-based* PDF, so this is the trade. Plain `.txt` skips this path and
+  still produces real selectable text.
 - **RTF is best-effort** — control words are stripped to text; styling is lost.
 - **PSD, CAD, DRM media** — out of scope, and stated as such on `/formats`.
 - **Large video is slow.** Inherent to single-threaded ffmpeg.wasm (see below).

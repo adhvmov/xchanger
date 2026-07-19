@@ -91,8 +91,9 @@ works without any pipeline machinery.
 | Canvas (`OffscreenCanvas`) | png/jpg/webp fast path — no WASM download at all |
 | ImageMagick WASM | tiff, ico, bmp, gif, svg rasterisation, everything else |
 | heic2any (libheif) | HEIC/HEIF sources |
-| pdf-lib | PDF *generation* (images → PDF, text → PDF) |
+| pdf-lib | PDF *generation* (images → PDF, plain text → PDF) |
 | pdf.js | PDF *rasterisation* and text extraction |
+| html2canvas + jsPDF | styled documents → PDF, preserving colours and layout |
 | mammoth / marked / turndown | docx, md, html, txt, rtf |
 | SheetJS | xlsx, xls, csv, tsv, ods |
 | js-yaml / fast-xml-parser / @iarna/toml / papaparse | json ↔ yaml ↔ xml ↔ toml ↔ csv |
@@ -101,10 +102,26 @@ works without any pipeline machinery.
 
 ### Worker placement is per-engine, on purpose
 
-Most engines run in a Web Worker. ffmpeg.wasm and pdf.js do **not** — both already
-manage their own internal workers, and wrapping them would create nested workers,
-which Safari has historically broken. Forcing a uniform "everything in my worker"
-abstraction would trade a real bug for a tidier diagram.
+Most engines run in a Web Worker. Three do not:
+
+- **ffmpeg.wasm** and **pdf.js** already manage their own internal workers, and
+  wrapping them would create nested workers, which Safari has historically broken.
+- **Styled document → PDF** needs a real layout engine, and a worker has no DOM.
+
+Forcing a uniform "everything in my worker" abstraction would trade real bugs for
+a tidier diagram.
+
+### Document → PDF keeps its design
+
+Documents are laid out in an offscreen iframe at A4 width, painted to a canvas and
+sliced into pages, so colours, headings, tables and borders all survive. The page
+is therefore an image and its text is not selectable — an unavoidable trade, since
+no browser API emits a styled *text-based* PDF. Plain `.txt` skips this path
+entirely and produces real selectable text, because it has no design to preserve.
+
+The iframe is sandboxed with `allow-same-origin` but deliberately **without**
+`allow-scripts`: the DOM can be measured and painted, while a converted file's own
+scripts never execute on our origin.
 
 ### Memory
 
