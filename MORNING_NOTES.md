@@ -1,5 +1,45 @@
 # Morning notes
 
+## Latest session: the 32767 fix, plus a tools layer
+
+**The canvas limit.** Can't be raised — it's a hard browser limit. But it's now
+irrelevant: long documents render a few pages at a time instead of one giant
+canvas, so the ceiling is gone entirely and peak memory dropped from
+"whole document" to "a few pages". A 20-page file used to try to allocate one
+~140MB buffer; it now works and came out 14.4MB → 9.5MB. Also fixed a stray
+blank final page every document was getting.
+
+**New: a tools layer.** Nine tools beyond format conversion — compress, remove
+background, remove metadata, rotate/flip/crop, watermark, OCR, and PDF
+merge/split/rotate/extract/compress. They appear in the same dropdown as
+conversions, and in the bulk menu so you can compress a whole folder at once.
+
+**On "compress without losing quality"** — I took that literally. Lossless is
+the default and is genuinely lossless: the test asserts it by decoding both
+images and comparing every channel value, not by trusting file size. The test
+PNG goes 21,857 → 358 bytes with **zero** pixels changed. The lossy modes are
+there too, each labelled with what it actually costs, because "smaller and
+identical" has a real ceiling and pretending otherwise would be a lie the
+output would eventually expose.
+
+**On background removal** — this is the algorithmic version: it erases inwards
+from the edges, so it's excellent on plain backdrops (product shots, logos,
+screenshots) and won't cope with a busy photographic background. I deliberately
+did *not* ship the ML version: the models are 44MB+ and are normally pulled from
+a third-party CDN on first use, which would break both the offline PWA and the
+privacy claim that's the whole product. Same reasoning drove OCR — tesseract
+would have phoned home too, so its engine and language data are self-hosted, and
+the test suite asserts no off-origin request is ever made. If you want ML
+background removal later, it's viable, but only self-hosted.
+
+**Also new:** 11 tool landing pages in both locales. "Compress image" and
+"remove background" carry far more search volume than most format pairs.
+
+Verification is now **38 conversions, 12 tools, 9 PWA, 5 offline**, all green.
+
+---
+
+
 Built overnight. It builds, it exports, and the conversions genuinely work —
 verified by driving the built export in a real browser, not just by typechecking.
 

@@ -21,6 +21,25 @@ npm run dev          # http://localhost:3000
 
 ## Commands
 
+## What it does
+
+**Convert** — images, documents, spreadsheets, structured data, audio, video and
+archives, across a directional support matrix (see below).
+
+**Tools** — operations on files, not just format changes:
+
+| Tool | Notes |
+| --- | --- |
+| Compress images | Lossless mode is genuinely pixel-identical; lossy modes state their cost |
+| Remove background | Plain/near-plain backdrops, no model download |
+| Remove metadata | Strips GPS, camera and timestamps without touching pixels |
+| Rotate / flip / crop | Centred aspect-ratio presets |
+| Add watermark | Text, positioned or tiled diagonally |
+| OCR | Image and scanned PDF to text, English + Arabic |
+| PDF merge / split / rotate / extract / compress | Pages copied structurally, so text stays selectable |
+
+## Commands
+
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Dev server on :3000 |
@@ -29,6 +48,7 @@ npm run dev          # http://localhost:3000
 | `npm run typecheck` | Type-check the app *and* the service worker |
 | `npm run lint` | ESLint |
 | `npm run verify` | Drive the built export in headless Chrome and convert real files |
+| `npm run verify:tools` | Drive every tool, and assert the quality claims hold |
 | `npm run verify:pwa` | Assert the service worker registers, controls the page and precaches |
 | `npm run verify:offline` | Warm the engines, go offline, reload, and convert again |
 | `npm run desktop:dev` | Tauri desktop app in dev |
@@ -71,6 +91,32 @@ The app is built with `output: "export"`. No server means no custom response
 headers, which means **no COOP/COEP**, which means **no `SharedArrayBuffer`**.
 That is why the ffmpeg engine uses the single-threaded `@ffmpeg/core` build:
 slower on large video, but it works on any host with zero isolation setup.
+
+### Tools are a separate axis from conversion
+
+Most tools are *same-format* — compressing a JPEG yields a JPEG — and
+`resolveEngine` deliberately treats `from === to` as unsupported, so none of
+them could route through the conversion matrix. They live in their own registry
+(`src/lib/tools/`) but reuse the queue, scheduler, progress, cancellation and
+download plumbing, and appear in the same dropdown as conversions rather than
+behind a mode switch.
+
+### "Without losing quality" is only true of one mode
+
+Compression offers three modes and each is labelled with what it costs.
+**Lossless** re-packs the file so the decoded image is pixel-for-pixel identical
+— that claim is asserted in `npm run verify:tools` by decoding both images and
+comparing every channel value, not by trusting the byte count. Balanced and
+Smallest are lossy and say so. A "compressed" file that came out larger is
+discarded and the original returned instead.
+
+### Every engine asset is same-origin
+
+tesseract.js, by default, fetches its worker, core and language data from a
+public CDN on first use. That would tell a third party that someone is running
+OCR, and would break the installed app offline — so all of it is copied into
+`public/wasm/` at build time, as with every other engine. The tools suite
+asserts that no off-origin request is made.
 
 ### An engine's capability list is not evidence
 
