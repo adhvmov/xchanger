@@ -9,6 +9,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/controls";
 import { downloadAllAsZip } from "@/lib/convert/download";
+import { toolValue, type ToolId } from "@/lib/tools/registry";
 import { CATEGORY_LABELS } from "@/lib/formats/catalog";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { commonTargets, summarise, useQueue } from "@/lib/store/queue";
@@ -24,12 +25,15 @@ interface ConverterProps {
   dictionary: Dictionary;
   /** Preselects a target, used by the /convert/x-to-y landing pages. */
   presetTarget?: string;
+  /** Preselects a tool, used by the /tools/* landing pages. */
+  presetTool?: string;
   className?: string;
 }
 
 export function Converter({
   dictionary,
   presetTarget,
+  presetTool,
   className,
 }: ConverterProps) {
   const jobs = useQueue((state) => state.jobs);
@@ -48,12 +52,13 @@ export function Converter({
   const handleFiles = React.useCallback(
     async (files: File[]) => {
       await addFiles(files);
-      // A landing page has already told the user what they're converting to,
-      // so honour that instead of the auto-picked default.
-      if (presetTarget) setTargetForAll(presetTarget);
+      // A landing page has already told the user what they came to do, so
+      // honour that instead of the auto-picked default.
+      if (presetTool) setTargetForAll(toolValue(presetTool as ToolId));
+      else if (presetTarget) setTargetForAll(presetTarget);
       toast.success(dictionary.queue.files(files.length));
     },
-    [addFiles, presetTarget, setTargetForAll, dictionary.queue],
+    [addFiles, presetTarget, presetTool, setTargetForAll, dictionary.queue],
   );
 
   const handleMerge = async () => {

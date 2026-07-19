@@ -7,7 +7,7 @@ import { ConvertError, type ConvertOptions } from "@/lib/convert/types";
 import { detectFormat } from "@/lib/formats/detect";
 import { getFormat, type FormatDef } from "@/lib/formats/catalog";
 import { getTargets, suggestAlternative } from "@/lib/formats/matrix";
-import { parseTarget, type ToolId } from "@/lib/tools/registry";
+import { parseTarget, toolsFor, type ToolId } from "@/lib/tools/registry";
 
 import { clearOutputs, putOutput, removeOutputs } from "./session-storage";
 
@@ -283,14 +283,35 @@ export const useQueue = create<QueueState>((set, get) => {
       });
     },
 
-    setTargetForAll(to) {
+    setTargetForAll(value) {
+      const parsed = parseTarget(value);
+
       set((state) => ({
-        jobs: state.jobs.map((job) =>
-          // Only retarget files that can actually produce this format.
-          job.from && getTargets(job.from.id).some((f) => f.id === to)
-            ? { ...job, to, status: "queued", outputs: [], error: undefined }
-            : job,
-        ),
+        jobs: state.jobs.map((job) => {
+          if (!job.from) return job;
+
+          // Only retarget files the choice actually applies to, so a mixed
+          // queue doesn't end up with jobs configured to do the impossible.
+          const applies =
+            parsed.kind === "tool"
+              ? toolsFor(job.from).some((tool) => tool.id === parsed.id)
+              : getTargets(job.from.id).some((f) => f.id === parsed.id);
+
+          if (!applies) return job;
+
+          return {
+            ...job,
+            to: parsed.kind === "format" ? parsed.id : undefined,
+            tool: parsed.kind === "tool" ? parsed.id : undefined,
+            options:
+              parsed.kind === "tool"
+                ? defaultToolOptions(parsed.id)
+                : { quality: 82, keepAspect: true },
+            status: "queued" as const,
+            outputs: [],
+            error: undefined,
+          };
+        }),
       }));
     },
 

@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 import { LOCALES, absoluteUrl } from "@/lib/i18n/config";
 import { CONVERSION_PAIRS } from "@/lib/seo/pairs";
+import { TOOL_PAGES } from "@/lib/seo/tool-pages";
 
 /**
  * Fully static: everything is computed at build time from the curated pair
@@ -38,6 +39,21 @@ export default function sitemap(): MetadataRoute.Sitemap {
         lastModified,
         changeFrequency: "monthly",
         priority,
+        alternates: alternatesFor(path),
+      });
+    }
+  }
+
+  // Tools target higher search volume than most conversion pairs, so they get
+  // a higher priority than the long tail of format combinations.
+  for (const page of TOOL_PAGES) {
+    const path = `/tools/${page.slug}/`;
+    for (const locale of LOCALES) {
+      entries.push({
+        url: absoluteUrl(locale, path),
+        lastModified,
+        changeFrequency: "monthly",
+        priority: 0.9,
         alternates: alternatesFor(path),
       });
     }

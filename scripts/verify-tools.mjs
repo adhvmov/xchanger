@@ -13,6 +13,8 @@
  *
  * Usage: node scripts/verify-tools.mjs [baseUrl]
  */
+import { readFileSync } from "node:fs";
+
 import puppeteer from "puppeteer";
 
 const BASE_URL = process.argv[2] ?? "http://127.0.0.1:4173";
@@ -176,13 +178,16 @@ try {
   });
   await page.waitForSelector("a[download]", { timeout: 120000 });
 
-  const compare = await page.evaluate(async () => {
+  // The reference is injected from Node rather than served from public/, so
+  // verification never leaves a test fixture in the shipped build.
+  const referenceB64 = readFileSync("testdata/sample.png").toString("base64");
+
+  const compare = await page.evaluate(async (b64) => {
     const link = document.querySelector("a[download]");
     const compressed = await fetch(link.href).then((r) => r.blob());
-    const original = await fetch("/testdata-sample.png").then((r) =>
-      r.ok ? r.blob() : null,
-    );
-    if (!original) return { error: "reference image not served" };
+    const original = new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], {
+      type: "image/png",
+    });
 
     async function pixels(blob) {
       const bitmap = await createImageBitmap(blob);
@@ -210,7 +215,7 @@ try {
       before: original.size,
       after: compressed.size,
     };
-  });
+  }, referenceB64);
 
   await page.close();
 

@@ -38,6 +38,12 @@ export function SiteHeader({
             in a <Button>, which would nest an anchor inside a button. */}
         <nav className="ms-auto flex items-center gap-1">
           <Link
+            href={localePath(locale, "/tools/compress-image/")}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            {dictionary.queue.tools}
+          </Link>
+          <Link
             href={localePath(locale, "/formats/")}
             className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
