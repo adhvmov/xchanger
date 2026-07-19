@@ -7,7 +7,12 @@ import { ConvertError, type ConvertOptions } from "@/lib/convert/types";
 import { detectFormat } from "@/lib/formats/detect";
 import { getFormat, type FormatDef } from "@/lib/formats/catalog";
 import { getTargets, suggestAlternative } from "@/lib/formats/matrix";
-import { parseTarget, toolsFor, type ToolId } from "@/lib/tools/registry";
+import {
+  parseTarget,
+  toolsFor,
+  type ToolDef,
+  type ToolId,
+} from "@/lib/tools/registry";
 
 import { clearOutputs, putOutput, removeOutputs } from "./session-storage";
 
@@ -451,6 +456,33 @@ export function summarise(jobs: QueueJob[]) {
     failed: jobs.filter((j) => j.status === "error").length,
     convertible: jobs.filter((j) => j.from && (j.to || j.tool)).length,
   };
+}
+
+/**
+ * Tools that apply to every file in the queue.
+ *
+ * Batch compression is one of the most useful things the app does — a folder
+ * of photos in one action — so the bulk menu offers tools alongside formats
+ * rather than making the user set each file individually.
+ */
+export function commonTools(jobs: QueueJob[]): ToolDef[] {
+  const sources = jobs
+    .map((job) => job.from)
+    .filter((format): format is FormatDef => Boolean(format));
+  if (sources.length === 0) return [];
+
+  const counts = new Map<string, { tool: ToolDef; count: number }>();
+  for (const format of sources) {
+    for (const tool of toolsFor(format)) {
+      const entry = counts.get(tool.id);
+      if (entry) entry.count += 1;
+      else counts.set(tool.id, { tool, count: 1 });
+    }
+  }
+
+  return [...counts.values()]
+    .filter((entry) => entry.count === sources.length)
+    .map((entry) => entry.tool);
 }
 
 /** Formats every source in the queue can be converted to, for "convert all to". */

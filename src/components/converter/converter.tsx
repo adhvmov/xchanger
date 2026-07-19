@@ -12,7 +12,7 @@ import { downloadAllAsZip } from "@/lib/convert/download";
 import { toolValue, type ToolId } from "@/lib/tools/registry";
 import { CATEGORY_LABELS } from "@/lib/formats/catalog";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
-import { commonTargets, summarise, useQueue } from "@/lib/store/queue";
+import { commonTargets, commonTools, summarise, useQueue } from "@/lib/store/queue";
 import { cn } from "@/lib/utils";
 
 import { Dropzone } from "./dropzone";
@@ -47,6 +47,7 @@ export function Converter({
 
   const stats = summarise(jobs);
   const bulkTargets = commonTargets(jobs);
+  const bulkTools = commonTools(jobs);
   const hasResults = jobs.some((job) => job.outputs.length > 0);
 
   const handleFiles = React.useCallback(
@@ -101,6 +102,7 @@ export function Converter({
               dictionary={dictionary}
               stats={stats}
               bulkTargets={bulkTargets}
+              bulkTools={bulkTools}
               hasResults={hasResults}
               isZipping={isZipping}
               canMerge={pdfCount > 1}
@@ -123,6 +125,7 @@ function Toolbar({
   dictionary,
   stats,
   bulkTargets,
+  bulkTools,
   hasResults,
   isZipping,
   canMerge,
@@ -136,6 +139,7 @@ function Toolbar({
   dictionary: Dictionary;
   stats: ReturnType<typeof summarise>;
   bulkTargets: ReturnType<typeof commonTargets>;
+  bulkTools: ReturnType<typeof commonTools>;
   hasResults: boolean;
   isZipping: boolean;
   canMerge: boolean;
@@ -166,7 +170,7 @@ function Toolbar({
 
       {/* Only offered when every queued source can reach the same target —
           otherwise "convert all to X" would silently skip files. */}
-      {grouped.size > 0 && (
+      {(grouped.size > 0 || bulkTools.length > 0) && (
         <>
           <label className="sr-only" htmlFor="bulk-target">
             {dictionary.queue.convertAllTo}
@@ -182,6 +186,18 @@ function Toolbar({
             <option value="" disabled>
               {dictionary.queue.convertAllTo}…
             </option>
+
+            {/* Batch-compressing a folder of photos is one of the most useful
+                things here, so tools belong in the bulk menu too. */}
+            {bulkTools.length > 0 && (
+              <optgroup label={dictionary.queue.tools}>
+                {bulkTools.map((tool) => (
+                  <option key={tool.id} value={toolValue(tool.id)}>
+                    {tool.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
             {[...grouped.entries()].map(([category, formats]) => (
               <optgroup
                 key={category}

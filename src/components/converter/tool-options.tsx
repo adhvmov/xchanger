@@ -111,8 +111,62 @@ export function ToolOptions({ job, tool }: { job: QueueJob; tool: ToolId }) {
   }
 
   if (tool === "transform") {
+    // Crop is offered as centred aspect-ratio presets rather than a drag
+    // handle: it covers the common cases (square avatar, 16:9 cover) without
+    // needing an interactive editor, and works the same on touch.
+    const ratios = [
+      { id: "", label: "No crop" },
+      { id: "1:1", label: "Square 1:1" },
+      { id: "4:5", label: "Portrait 4:5" },
+      { id: "16:9", label: "Wide 16:9" },
+      { id: "4:3", label: "Classic 4:3" },
+    ];
+
+    const activeRatio = options.crop
+      ? (ratios.find((r) => {
+          if (!r.id || !options.crop) return false;
+          const [w, h] = r.id.split(":").map(Number);
+          // Compare the stored fractions back to the preset that produced them.
+          return (
+            Math.abs(options.crop.width / options.crop.height - w / h) < 0.01
+          );
+        })?.id ?? "")
+      : "";
+
+    const applyRatio = (value: string) => {
+      if (!value) {
+        set({ crop: undefined });
+        return;
+      }
+      const [w, h] = value.split(":").map(Number);
+      // Stored as fractions of the image so the crop survives any resize.
+      const ratio = w / h;
+      const width = ratio >= 1 ? 1 : ratio;
+      const height = ratio >= 1 ? 1 / ratio : 1;
+      set({
+        crop: {
+          x: (1 - width) / 2,
+          y: (1 - height) / 2,
+          width,
+          height,
+        },
+      });
+    };
+
     return (
       <div className="mt-2 grid gap-3 rounded-xl bg-secondary/60 p-3 sm:grid-cols-2">
+        <Field label="Crop" hint="Centred on the image.">
+          <Select
+            value={activeRatio}
+            onChange={(event) => applyRatio(event.target.value)}
+          >
+            {ratios.map((ratio) => (
+              <option key={ratio.id} value={ratio.id}>
+                {ratio.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
         <Field label="Rotate">
           <Select
             value={String(options.rotate ?? 0)}
