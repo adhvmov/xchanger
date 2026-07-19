@@ -35,7 +35,16 @@ background removal later, it's viable, but only self-hosted.
 **Also new:** 11 tool landing pages in both locales. "Compress image" and
 "remove background" carry far more search volume than most format pairs.
 
-Verification is now **38 conversions, 12 tools, 9 PWA, 5 offline**, all green.
+Verification is now **38 conversions, 13 tools, 9 PWA, 8 offline**, all green.
+The offline suite was extended to cover the new engines specifically, because
+they load their assets differently from the old ones and "works offline" was
+otherwise being asserted for a surface that had never been tested.
+
+One subtlety worth knowing: `avif_enc.wasm` is 3.3MB, which exceeds serwist's
+precache size limit, so it is *not* in the precache manifest. It still works
+offline because serwist's catch-all runtime rule caches it on first use — i.e.
+AVIF compression needs one online run before it works offline, exactly like the
+other lazily-loaded engines. That is now covered by a test rather than assumed.
 
 ---
 

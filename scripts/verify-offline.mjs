@@ -25,12 +25,39 @@ import puppeteer from "puppeteer";
 const BASE_URL = process.argv[2] ?? "http://localhost:4173";
 const FIXTURES = resolve(process.argv[3] ?? "testdata");
 
-/** One case per engine family that owns its own WASM. */
+/**
+ * One case per engine family that owns its own WASM.
+ *
+ * The tool engines matter as much as the conversion ones here, and they load
+ * their assets differently: tesseract's live under /wasm/tesseract/, but
+ * jSquash's codecs are emitted by the bundler into /_next/static/. If the
+ * service worker's rules miss either, the tool works online and 404s offline —
+ * which is exactly the failure this suite exists to catch.
+ */
 const CASES = [
   { fixture: "sample.png", target: "tiff", engine: "ImageMagick" },
   { fixture: "tone.wav", target: "mp3", engine: "ffmpeg" },
   { fixture: "doc.pdf", target: "jpg", engine: "pdf.js" },
   { fixture: "table.csv", target: "json", engine: "pure JS (no WASM)" },
+  { fixture: "sample.png", tool: "compress", engine: "jSquash (compress)" },
+  {
+    fixture: "sample.png",
+    tool: "compress",
+    engine: "jSquash AVIF",
+    // AVIF's encoder is the largest codec, so it is the one most likely to be
+    // skipped by the precache size limit and missed by the runtime rule.
+    tweak: (page) =>
+      page.evaluate(() => {
+        const select = [...document.querySelectorAll("select")].find((s) =>
+          [...s.options].some((o) => o.value === "avif"),
+        );
+        if (select) {
+          select.value = "avif";
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }),
+  },
+  { fixture: "text-sample.png", tool: "ocr", engine: "tesseract (OCR)" },
 ];
 
 const browser = await puppeteer.launch({
@@ -39,8 +66,8 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 
-/** Runs one conversion through the real UI; resolves to an error or null. */
-async function convert(fixture, target) {
+/** Runs one conversion or tool through the real UI; resolves to an error or null. */
+async function convert(fixture, { target, tool, tweak }) {
   const input = await page.waitForSelector('input[type="file"]', {
     timeout: 15_000,
   });
@@ -51,11 +78,24 @@ async function convert(fixture, target) {
     const select = document.querySelector('select[id^="target-"]');
     select.value = wanted;
     select.dispatchEvent(new Event("change", { bubbles: true }));
-  }, target);
+  }, tool ? `tool:${tool}` : target);
+
+  if (tweak) {
+    // Open the options panel so tool settings mount before tweaking them.
+    await page.evaluate(() => {
+      [...document.querySelectorAll("button")]
+        .find((b) => /options/i.test(b.textContent ?? ""))
+        ?.click();
+    });
+    await new Promise((r) => setTimeout(r, 400));
+    await tweak(page);
+  }
 
   await page.evaluate(() => {
     const button = [...document.querySelectorAll("button")].find((b) =>
-      /^Convert to/i.test(b.textContent?.trim() ?? ""),
+      /^(Convert to|Compress|Remove|Rotate|Add watermark|Extract|Split|Erase)/i.test(
+        b.textContent?.trim() ?? "",
+      ),
     );
     button.click();
   });
@@ -93,8 +133,8 @@ try {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload({ waitUntil: "networkidle2" });
 
-  for (const { fixture, target, engine } of CASES) {
-    const error = await convert(fixture, target);
+  for (const { fixture, engine, ...spec } of CASES) {
+    const error = await convert(fixture, spec);
     console.log(
       `  online  ${engine.padEnd(20)} ${error ? `FAILED: ${error}` : "ok"}`,
     );
@@ -124,8 +164,8 @@ try {
   });
 
   if (shellLoaded) {
-    for (const { fixture, target, engine } of CASES) {
-      const error = await convert(fixture, target);
+    for (const { fixture, engine, ...spec } of CASES) {
+      const error = await convert(fixture, spec);
       results.push({
         engine,
         phase: "offline",

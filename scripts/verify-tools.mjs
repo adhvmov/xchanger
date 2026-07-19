@@ -282,6 +282,71 @@ try {
   record("background becomes transparent", false, error.message);
 }
 
+// ------------------------------------------------------------ merge PDFs
+
+/**
+ * Merge is the only N-to-1 operation, so it runs through the store rather than
+ * the dispatch path every other tool shares — which makes it the one feature
+ * where a defect could hide behind ten passing tests.
+ */
+try {
+  const page = await browser.newPage();
+  await page.goto(BASE_URL, { waitUntil: "networkidle2" });
+  const input = await page.waitForSelector('input[type="file"]');
+  await input.uploadFile("testdata/doc.pdf", "testdata/merge-b.pdf");
+  await page.waitForSelector('select[id^="target-"]');
+
+  const clicked = await page.evaluate(() => {
+    const button = [...document.querySelectorAll("button")].find((b) =>
+      /merge pdf/i.test(b.textContent ?? ""),
+    );
+    if (!button) return false;
+    button.click();
+    return true;
+  });
+
+  if (!clicked) {
+    record("merge PDFs", false, "Merge button not offered for two PDFs");
+  } else {
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("a[download]")].some((a) =>
+          /merged\.pdf/i.test(a.getAttribute("download") ?? ""),
+        ),
+      { timeout: 120000 },
+    );
+
+    const merged = await page.evaluate(async () => {
+      const link = [...document.querySelectorAll("a[download]")].find((a) =>
+        /merged\.pdf/i.test(a.getAttribute("download") ?? ""),
+      );
+      const blob = await fetch(link.href).then((r) => r.blob());
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = "";
+      for (const b of bytes) binary += String.fromCharCode(b);
+      return { size: blob.size, b64: btoa(binary) };
+    });
+
+    // Counting pages by grepping the raw bytes does not work — PDFs pack page
+    // objects into compressed object streams — so the document is parsed.
+    const { PDFDocument } = await import("pdf-lib");
+    const doc = await PDFDocument.load(Buffer.from(merged.b64, "base64"), {
+      ignoreEncryption: true,
+    });
+    const pages = doc.getPageCount();
+
+    // Two 2-page documents must come out as four pages, not two.
+    record(
+      "merge PDFs",
+      pages === 4,
+      `merged.pdf (${merged.size} bytes, ${pages} pages)`,
+    );
+  }
+  await page.close();
+} catch (error) {
+  record("merge PDFs", false, error.message);
+}
+
 // ------------------------------------------------------- OCR reads text
 
 try {
