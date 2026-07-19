@@ -54,6 +54,8 @@ export interface Dictionary {
   };
   errors: {
     unsupported: string;
+    unknownType: string;
+    noTargets: (format: string) => string;
     tooLarge: string;
     engineFailed: string;
     corrupt: string;
@@ -120,6 +122,9 @@ const en: Dictionary = {
   },
   errors: {
     unsupported: "That conversion isn't supported.",
+    unknownType:
+      "We couldn't identify this file type, so there's nothing to convert it to.",
+    noTargets: (format) => `${format} files can't be converted here.`,
     tooLarge: "This file is very large and may be slow to convert.",
     engineFailed: "The converter couldn't process this file.",
     corrupt: "This file appears to be damaged or incomplete.",
@@ -192,6 +197,8 @@ const ar: Dictionary = {
   },
   errors: {
     unsupported: "هذا التحويل غير مدعوم.",
+    unknownType: "تعذّر التعرّف على نوع هذا الملف، لذا لا توجد صيغ متاحة لتحويله.",
+    noTargets: (format) => `لا يمكن تحويل ملفات ${format} هنا.`,
     tooLarge: "هذا الملف كبير جدًا وقد يستغرق التحويل وقتًا.",
     engineFailed: "تعذّر على المحوّل معالجة هذا الملف.",
     corrupt: "يبدو أن هذا الملف تالف أو غير مكتمل.",

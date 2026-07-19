@@ -26,6 +26,7 @@ export type EngineId =
   | "canvas"
   | "magick"
   | "heic"
+  | "raster"
   | "pdf-create"
   | "pdf-render"
   | "document"
@@ -76,10 +77,15 @@ export const CONVERSION_RULES: readonly ConversionRule[] = [
    * goes down the text path instead and comes out as real selectable text
    * rather than a picture of text.
    */
-  { from: ["docx", "md", "html", "rtf"], to: ["pdf"], engine: "document-pdf" },
+  {
+    from: ["docx", "md", "html", "rtf", "odt", "pptx", "odp"],
+    to: ["pdf"],
+    engine: "document-pdf",
+  },
 
   // Documents route through HTML as the common intermediate representation.
   { from: ["docx"], to: ["html", "md", "txt"], engine: "document" },
+  { from: ["odt", "pptx", "odp"], to: ["html", "md", "txt"], engine: "document" },
   { from: ["md"], to: ["html", "txt"], engine: "document" },
   { from: ["html"], to: ["md", "txt"], engine: "document" },
   { from: ["txt"], to: ["md", "html", "pdf"], engine: "document" },
@@ -118,6 +124,16 @@ const CANVAS_ENCODABLE = new Set(["png", "jpg", "webp"]);
 const CANVAS_DECODABLE = new Set(["png", "jpg", "webp", "gif", "bmp", "avif"]);
 
 /**
+ * Sources only the browser can read.
+ *
+ * ImageMagick reports SVG and ICO as supported but its WASM build has no
+ * decoder for either — SVG is delegated to an external `inkscape` binary, and
+ * ICO raises "NoDecodeDelegateForThisImageFormat". Both fail only at runtime,
+ * so the capability list cannot be trusted here.
+ */
+const BROWSER_ONLY_SOURCES = new Set(["svg", "ico"]);
+
+/**
  * Picks the cheapest engine that can do the job.
  *
  * Order matters: HEIC must be unpacked by libheif before anything else can
@@ -132,6 +148,9 @@ export function resolveEngine(from: string, to: string): EngineId | undefined {
 
   if (source.category === "image" && target.category === "image") {
     if (from === "heic") return "heic";
+    // ImageMagick's WASM build cannot decode these at all, despite listing
+    // them as supported; the browser decodes both natively instead.
+    if (BROWSER_ONLY_SOURCES.has(from)) return "raster";
     if (CANVAS_DECODABLE.has(from) && CANVAS_ENCODABLE.has(to)) return "canvas";
     return "magick";
   }

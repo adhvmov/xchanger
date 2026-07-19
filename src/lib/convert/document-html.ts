@@ -112,6 +112,21 @@ export async function documentToHtml(
       const rendered = await marked.parse(decodeText(buffer), { async: true });
       return wrapHtmlDocument(rendered, baseName(fileName));
     }
+    case "odt": {
+      const { odtToHtml } = await import("./office-xml");
+      onProgress(40, "Reading document");
+      return wrapHtmlDocument(await odtToHtml(buffer), baseName(fileName));
+    }
+    case "pptx": {
+      const { pptxToHtml } = await import("./office-xml");
+      onProgress(40, "Reading slides");
+      return wrapHtmlDocument(await pptxToHtml(buffer), baseName(fileName));
+    }
+    case "odp": {
+      const { odpToHtml } = await import("./office-xml");
+      onProgress(40, "Reading slides");
+      return wrapHtmlDocument(await odpToHtml(buffer), baseName(fileName));
+    }
     case "html":
       // Already a document; preserved verbatim so the author's own CSS wins.
       return decodeText(buffer);

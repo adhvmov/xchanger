@@ -201,6 +201,68 @@ export const FORMATS: readonly FormatDef[] = [
     encode: true,
     note: "RTF support is best-effort: formatting beyond basic styling may be lost.",
   },
+  {
+    id: "odt",
+    label: "OpenDocument Text",
+    category: "document",
+    extensions: ["odt"],
+    mime: ["application/vnd.oasis.opendocument.text"],
+    decode: true,
+    encode: false,
+    note: "ODT can be read but not generated.",
+  },
+  {
+    id: "pptx",
+    label: "PowerPoint (PPTX)",
+    category: "document",
+    extensions: ["pptx"],
+    mime: [
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ],
+    decode: true,
+    encode: false,
+    note: "Slide text is extracted; slide layouts and graphics are not reproduced.",
+  },
+  {
+    id: "odp",
+    label: "OpenDocument Presentation",
+    category: "document",
+    extensions: ["odp"],
+    mime: ["application/vnd.oasis.opendocument.presentation"],
+    decode: true,
+    encode: false,
+    note: "Slide text is extracted; slide layouts and graphics are not reproduced.",
+  },
+
+  /*
+   * The legacy binary Office formats.
+   *
+   * These are OLE2 compound documents, not zipped XML — a completely different
+   * container with no viable client-side parser. They are listed with
+   * `decode: false` on purpose: recognising the file and explaining exactly
+   * what to do is far more useful than a generic "unsupported file" that
+   * leaves the user guessing whether the app is broken.
+   */
+  {
+    id: "doc",
+    label: "Word 97-2003 (DOC)",
+    category: "document",
+    extensions: ["doc"],
+    mime: ["application/msword"],
+    decode: false,
+    encode: false,
+    note: "Legacy .doc is a binary format with no browser-based reader. Open it in Word or LibreOffice and save as .docx, which converts fully.",
+  },
+  {
+    id: "ppt",
+    label: "PowerPoint 97-2003 (PPT)",
+    category: "document",
+    extensions: ["ppt"],
+    mime: ["application/vnd.ms-powerpoint"],
+    decode: false,
+    encode: false,
+    note: "Legacy .ppt is a binary format with no browser-based reader. Open it in PowerPoint or LibreOffice and save as .pptx.",
+  },
 
   // ---------------------------------------------------------- spreadsheets
   {
@@ -397,6 +459,58 @@ export const FORMATS: readonly FormatDef[] = [
     mime: ["video/x-matroska"],
     decode: true,
     encode: true,
+  },
+  {
+    id: "wmv",
+    label: "Windows Media (WMV)",
+    category: "video",
+    extensions: ["wmv", "asf"],
+    mime: ["video/x-ms-wmv", "video/x-ms-asf"],
+    decode: true,
+    // The ffmpeg build carries the wmv/vc1 decoders and the asf demuxer, but
+    // no WMV *encoder* — and nobody wants to convert *to* WMV anyway.
+    encode: false,
+    note: "WMV can be read but not written; convert to MP4 instead.",
+  },
+  {
+    id: "flv",
+    label: "Flash Video (FLV)",
+    category: "video",
+    extensions: ["flv", "f4v"],
+    mime: ["video/x-flv"],
+    decode: true,
+    encode: false,
+    note: "FLV can be read but not written; convert to MP4 instead.",
+  },
+  {
+    id: "mpeg",
+    label: "MPEG",
+    category: "video",
+    extensions: ["mpeg", "mpg", "m2v"],
+    mime: ["video/mpeg"],
+    decode: true,
+    encode: false,
+    note: "MPEG can be read but not written; convert to MP4 instead.",
+  },
+  {
+    id: "3gp",
+    label: "3GP",
+    category: "video",
+    extensions: ["3gp", "3g2"],
+    mime: ["video/3gpp"],
+    decode: true,
+    encode: false,
+    note: "3GP can be read but not written; convert to MP4 instead.",
+  },
+  {
+    id: "wma",
+    label: "Windows Media Audio",
+    category: "audio",
+    extensions: ["wma"],
+    mime: ["audio/x-ms-wma"],
+    decode: true,
+    encode: false,
+    note: "WMA can be read but not written; convert to MP3 instead.",
   },
 
   // -------------------------------------------------------------- archives

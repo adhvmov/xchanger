@@ -53,6 +53,11 @@ async function runOnMainThread(
     return convertHtmlToPdf(request, report, args.signal);
   }
 
+  if (engine === "raster") {
+    const { convertRasterSource } = await import("./raster-source");
+    return convertRasterSource(request, report, args.signal);
+  }
+
   const { convertPdfSource } = await import("./pdf-render");
   return convertPdfSource(request, report, args.signal);
 }

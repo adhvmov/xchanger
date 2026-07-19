@@ -40,6 +40,9 @@ const MAIN_THREAD_ENGINES = new Set<EngineId>([
   "ffmpeg",
   "pdf-render",
   "document-pdf",
+  // `Image` does not exist in a worker, and it is the only reliable decoder
+  // for SVG and ICO.
+  "raster",
 ]);
 
 export function runsOnMainThread(engine: EngineId): boolean {

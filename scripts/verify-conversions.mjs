@@ -48,6 +48,23 @@ const CASES = [
   // several times that. The floor is what catches a silent regression to it.
   ["rich.docx", "pdf", { minBytes: 40000 }],
   ["rich.html", "pdf", { minBytes: 30000 }],
+  // Formats ImageMagick claims to read but its WASM build cannot decode at
+  // all — these must go through the browser-native raster path.
+  ["sample.svg", "png", { minBytes: 1000 }],
+  ["sample.svg", "jpg"],
+  ["sample.svg", "tiff"],
+  ["sample.ico", "webp"],
+  ["sample.ico", "png"],
+  // Zipped-XML office formats.
+  ["sample.odt", "html"],
+  ["sample.odt", "pdf", { minBytes: 15000 }],
+  ["sample.pptx", "html"],
+  ["sample.pptx", "txt"],
+  ["sample.odp", "html"],
+  // Legacy OLE2 binaries genuinely cannot be read client-side. The assertion
+  // is that the app says so *and* tells the user how to proceed.
+  ["legacy.doc", null, { expectNoTargets: /save as \.docx/i }],
+  ["legacy.ppt", null, { expectNoTargets: /save as \.pptx/i }],
   ["tone.wav", "mp3"],
   ["tone.wav", "flac"],
   ["doc.pdf", "jpg"],
@@ -87,6 +104,36 @@ try {
         timeout: 10_000,
       });
       await input.uploadFile(join(FIXTURES, fixture));
+
+      if (options.expectNoTargets) {
+        // A recognised-but-unconvertible file offers no target at all. What
+        // matters is that the UI explains *why* and what to do about it,
+        // rather than showing a bare "unsupported".
+        await page.waitForFunction(
+          () => /can't be converted here/i.test(document.body.innerText),
+          { timeout: 15_000 },
+        );
+
+        const message = await page.evaluate(() => {
+          const line = document.body.innerText
+            .split("\n")
+            .find((l) => /can't be converted here/i.test(l));
+          return line?.trim() ?? "";
+        });
+
+        if (!options.expectNoTargets.test(message)) {
+          throw new Error(
+            `expected guidance matching ${options.expectNoTargets}, got: ${message}`,
+          );
+        }
+
+        results.push({
+          case: `${fixture} -> (none)`,
+          status: "PASS",
+          detail: `explained: ${message.slice(0, 90)}…`,
+        });
+        continue;
+      }
 
       // Wait for detection to finish and the job row to render.
       await page.waitForSelector("select#bulk-target", { timeout: 10_000 });

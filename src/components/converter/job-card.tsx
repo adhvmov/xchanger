@@ -149,10 +149,22 @@ export function JobCard({
             </div>
           </div>
 
-          {/* An unidentifiable file can't offer targets, so say so plainly. */}
+          {/*
+            Three distinct dead ends, each with its own explanation. A single
+            generic "unsupported" leaves the user unable to tell whether the
+            app is broken, the file is corrupt, or the format simply needs
+            re-saving — which is the one case they can actually act on.
+          */}
           {!job.from ? (
             <p className="text-xs text-destructive">
-              {dictionary.errors.unsupported}
+              {dictionary.errors.unknownType}
+            </p>
+          ) : targetsByCategory.size === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              <span className="font-medium text-destructive">
+                {dictionary.errors.noTargets(job.from.label)}
+              </span>
+              {job.from.note ? ` ${job.from.note}` : ""}
             </p>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
