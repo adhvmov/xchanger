@@ -132,6 +132,8 @@ export interface RunJobArgs {
   from: string;
   to: string;
   options: ConvertOptions;
+  /** Set for tool jobs, which bypass the conversion matrix. */
+  tool?: string;
   onProgress?: (value: number, note?: string) => void;
 }
 
@@ -143,6 +145,7 @@ export function runInWorker({
   from,
   to,
   options,
+  tool,
   onProgress,
 }: RunJobArgs): Promise<ConvertOutput[]> {
   const key = workerKeyFor(engine);
@@ -157,7 +160,7 @@ export function runInWorker({
 
     const message: WorkerRequest = {
       kind: "convert",
-      request: { jobId, buffer, fileName, from, to, options },
+      request: { jobId, buffer, fileName, from, to, options, tool },
     };
     // Transferring hands the buffer to the worker with no copy. The caller
     // must not touch it afterwards, which is why callers pass a slice.

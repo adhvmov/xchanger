@@ -23,6 +23,7 @@ export interface Dictionary {
     downloadAll: string;
     downloadZip: string;
     convertTo: string;
+    tools: string;
     options: string;
     retry: string;
     remove: string;
@@ -91,6 +92,7 @@ const en: Dictionary = {
     downloadAll: "Download all",
     downloadZip: "Download all as ZIP",
     convertTo: "Convert to",
+    tools: "Tools",
     options: "Options",
     retry: "Retry",
     remove: "Remove",
@@ -166,6 +168,7 @@ const ar: Dictionary = {
     downloadAll: "تنزيل الكل",
     downloadZip: "تنزيل الكل كملف ZIP",
     convertTo: "حوّل إلى",
+    tools: "أدوات",
     options: "خيارات",
     retry: "إعادة المحاولة",
     remove: "إزالة",

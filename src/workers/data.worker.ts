@@ -28,10 +28,27 @@ async function runJob(
 ): Promise<ConvertOutput[]> {
   post({ kind: "progress", jobId, value: 10 });
 
+  const report = (value: number, note?: string) =>
+    post({ kind: "progress", jobId, value, note });
+
+  // Tools bypass the conversion matrix entirely — most of them are
+  // same-format operations, which `resolveEngine` treats as unsupported.
+  if (request.tool) {
+    const { runWorkerTool } = await import("@/lib/tools/run");
+    const outputs = await runWorkerTool(
+      request.tool as import("@/lib/tools/registry").ToolId,
+      request,
+      report,
+    );
+
+    if (cancelled.has(jobId)) {
+      throw new ConvertError("Conversion cancelled.", "cancelled");
+    }
+    return outputs;
+  }
+
   const { convertData } = await import("@/lib/convert/data-engines");
-  const outputs = await convertData(request, (value, note) =>
-    post({ kind: "progress", jobId, value, note }),
-  );
+  const outputs = await convertData(request, report);
 
   if (cancelled.has(jobId)) {
     throw new ConvertError("Conversion cancelled.", "cancelled");

@@ -11,7 +11,7 @@
  *
  * Runs from `prebuild` and `predev`, so a fresh clone works without an extra step.
  */
-import { copyFile, mkdir, stat } from "node:fs/promises";
+import { copyFile, mkdir, readdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,6 +40,40 @@ const ASSETS = [
     from: "node_modules/pdfjs-dist/build/pdf.worker.min.mjs",
     to: "pdf.worker.min.mjs",
   },
+
+  /*
+   * OCR. tesseract.js otherwise fetches its worker, core and language data
+   * from a public CDN on first use — which would tell a third party that
+   * someone is running OCR, and would break the installed app offline. All of
+   * it is served from our own origin instead.
+   */
+  {
+    from: "node_modules/tesseract.js/dist/worker.min.js",
+    to: "tesseract/worker.min.js",
+  },
+  {
+    from: "node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz",
+    to: "tesseract/lang/eng.traineddata.gz",
+  },
+  {
+    from: "node_modules/@tesseract.js-data/ara/4.0.0_best_int/ara.traineddata.gz",
+    to: "tesseract/lang/ara.traineddata.gz",
+  },
+];
+
+/**
+ * Whole directories copied by pattern.
+ *
+ * tesseract picks its core variant at runtime based on the browser's SIMD
+ * support, so all of them have to be present — copying only the one we *think*
+ * it wants is precisely the guess that broke the ffmpeg core (ESM vs UMD).
+ */
+const ASSET_DIRS = [
+  {
+    from: "node_modules/tesseract.js-core",
+    to: "tesseract/core",
+    match: /lstm/,
+  },
 ];
 
 async function exists(path) {
@@ -62,11 +96,31 @@ for (const asset of ASSETS) {
     missing.push(asset.from);
     continue;
   }
+  // Nested targets like tesseract/lang/eng.traineddata.gz need their
+  // directory created first.
+  await mkdir(dirname(join(outDir, asset.to)), { recursive: true });
   await copyFile(source, join(outDir, asset.to));
   copied += 1;
 }
 
-console.log(`[copy-wasm] copied ${copied}/${ASSETS.length} engine assets`);
+for (const group of ASSET_DIRS) {
+  const sourceDir = join(root, group.from);
+  if (!(await exists(sourceDir))) {
+    missing.push(group.from);
+    continue;
+  }
+
+  const targetDir = join(outDir, group.to);
+  await mkdir(targetDir, { recursive: true });
+
+  for (const name of await readdir(sourceDir)) {
+    if (!group.match.test(name)) continue;
+    await copyFile(join(sourceDir, name), join(targetDir, name));
+    copied += 1;
+  }
+}
+
+console.log(`[copy-wasm] copied ${copied} engine assets`);
 
 if (missing.length > 0) {
   // Not fatal: the affected engine reports a clear "engine failed to load"

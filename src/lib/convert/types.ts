@@ -16,6 +16,47 @@ export interface ConvertOptions {
   /** PDF: 1-based, inclusive; undefined means every page. */
   pageFrom?: number;
   pageTo?: number;
+
+  // ---------------------------------------------------------------- tools
+
+  /**
+   * How hard to compress.
+   *
+   * "lossless" returns pixel-identical data — the only mode that can honestly
+   * be called "no quality loss". The others trade detail for size and say so.
+   */
+  compressionMode?: "lossless" | "balanced" | "aggressive";
+  /** Re-encode into a different format while compressing, e.g. jpg -> webp. */
+  compressAs?: string;
+  /** Shrink so neither side exceeds this, before compressing. */
+  maxDimension?: number;
+
+  /** Clockwise, in 90° steps. */
+  rotate?: 0 | 90 | 180 | 270;
+  flipHorizontal?: boolean;
+  flipVertical?: boolean;
+  /** Crop rectangle as fractions of the image (0-1), so it survives resizing. */
+  crop?: { x: number; y: number; width: number; height: number };
+
+  watermarkText?: string;
+  watermarkOpacity?: number;
+  watermarkSize?: number;
+  watermarkPosition?:
+    | "center"
+    | "top-left"
+    | "top-right"
+    | "bottom-left"
+    | "bottom-right"
+    | "tile";
+  watermarkColor?: string;
+
+  /** Background removal: how far a pixel may differ and still count as background. */
+  backgroundTolerance?: number;
+  /** Soften the cut-out edge by this many pixels. */
+  backgroundFeather?: number;
+
+  /** OCR language, as a tesseract traineddata name. */
+  ocrLanguage?: string;
 }
 
 export interface ConvertRequest {
@@ -26,6 +67,12 @@ export interface ConvertRequest {
   from: string;
   to: string;
   options: ConvertOptions;
+  /**
+   * Set when the job is a tool (compress, rotate, OCR…) rather than a format
+   * conversion. Tools are mostly same-format, so `to` is not meaningful for
+   * them and the conversion matrix is bypassed entirely.
+   */
+  tool?: string;
 }
 
 /**

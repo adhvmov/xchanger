@@ -7,6 +7,7 @@ import { ConvertError, type ConvertOptions } from "@/lib/convert/types";
 import { detectFormat } from "@/lib/formats/detect";
 import { getFormat, type FormatDef } from "@/lib/formats/catalog";
 import { getTargets, suggestAlternative } from "@/lib/formats/matrix";
+import { parseTarget, type ToolId } from "@/lib/tools/registry";
 
 import { clearOutputs, putOutput, removeOutputs } from "./session-storage";
 
@@ -33,6 +34,8 @@ export interface QueueJob {
   from: FormatDef | undefined;
   detectionSource: "magic" | "extension" | "mime" | "unknown";
   to: string | undefined;
+  /** Set when the job runs a tool instead of converting format. */
+  tool?: ToolId;
   status: JobStatus;
   progress: number;
   note?: string;
@@ -61,6 +64,8 @@ interface QueueState {
   setOptions: (id: string, options: Partial<ConvertOptions>) => void;
   convert: (id: string) => void;
   convertAll: () => void;
+  /** Combines every finished-or-queued PDF in the queue into a single file. */
+  mergePdfs: () => Promise<void>;
   cancel: (id: string) => void;
   retry: (id: string) => void;
   remove: (id: string) => void;
@@ -69,6 +74,40 @@ interface QueueState {
 
 /** AbortControllers live outside the store — they aren't renderable state. */
 const controllers = new Map<string, AbortController>();
+
+/**
+ * Sensible starting options per tool.
+ *
+ * Compression defaults to lossless: the user asked to shrink the file, not to
+ * trade away quality, so anything lossy should be a deliberate choice.
+ */
+function defaultToolOptions(tool: ToolId): ConvertOptions {
+  switch (tool) {
+    case "compress":
+      return { compressionMode: "lossless" };
+    case "pdf-compress":
+      return { compressionMode: "balanced" };
+    case "transform":
+      return { rotate: 90, quality: 92 };
+    case "watermark":
+      return {
+        watermarkText: "CONFIDENTIAL",
+        watermarkOpacity: 35,
+        watermarkSize: 6,
+        watermarkPosition: "bottom-right",
+        watermarkColor: "#ffffff",
+        quality: 92,
+      };
+    case "remove-background":
+      return { backgroundTolerance: 32, backgroundFeather: 1 };
+    case "ocr":
+      return { ocrLanguage: "eng" };
+    case "pdf-rotate":
+      return { rotate: 90 };
+    default:
+      return {};
+  }
+}
 
 let idCounter = 0;
 function nextId(): string {
@@ -87,7 +126,8 @@ export const useQueue = create<QueueState>((set, get) => {
   }
 
   async function execute(job: QueueJob): Promise<void> {
-    if (!job.from || !job.to) return;
+    // A tool job needs no target format; a conversion job does.
+    if (!job.from || (!job.to && !job.tool)) return;
 
     const controller = new AbortController();
     controllers.set(job.id, controller);
@@ -104,7 +144,8 @@ export const useQueue = create<QueueState>((set, get) => {
         jobId: job.id,
         file: job.file,
         from: job.from.id,
-        to: job.to,
+        to: job.to ?? job.from.id,
+        tool: job.tool,
         options: job.options,
         signal: controller.signal,
         onProgress: (value, note) => patch(job.id, { progress: value, note }),
@@ -141,8 +182,10 @@ export const useQueue = create<QueueState>((set, get) => {
       if (isCancelled) {
         patch(job.id, { status: "cancelled", progress: 0, note: undefined });
       } else {
+        // Suggesting a different target format only makes sense for a
+        // conversion; a failed tool has no alternative format to offer.
         const alternative =
-          job.from && job.to
+          job.from && job.to && !job.tool
             ? suggestAlternative(job.from.id, job.to)
             : undefined;
         patch(job.id, {
@@ -173,8 +216,10 @@ export const useQueue = create<QueueState>((set, get) => {
     const running = jobs.filter((job) => job.status === "converting").length;
     if (running >= MAX_CONCURRENT) return;
 
+    // A tool job has no target format, so `to` alone is not what makes a job
+    // runnable — either a target or a tool will do.
     const next = jobs.find(
-      (job) => job.status === "queued" && job.from && job.to,
+      (job) => job.status === "queued" && job.from && (job.to || job.tool),
     );
     if (!next) return;
 
@@ -219,8 +264,23 @@ export const useQueue = create<QueueState>((set, get) => {
       set((state) => ({ jobs: [...state.jobs, ...jobs] }));
     },
 
-    setTarget(id, to) {
-      patch(id, { to, status: "queued", outputs: [], error: undefined });
+    /**
+     * Accepts either a format id or a namespaced tool value, since both come
+     * from the same dropdown. Setting one always clears the other.
+     */
+    setTarget(id, value) {
+      const parsed = parseTarget(value);
+      patch(id, {
+        to: parsed.kind === "format" ? parsed.id : undefined,
+        tool: parsed.kind === "tool" ? parsed.id : undefined,
+        options:
+          parsed.kind === "tool"
+            ? defaultToolOptions(parsed.id)
+            : { quality: 82, keepAspect: true },
+        status: "queued",
+        outputs: [],
+        error: undefined,
+      });
     },
 
     setTargetForAll(to) {
@@ -260,6 +320,71 @@ export const useQueue = create<QueueState>((set, get) => {
         ),
       }));
       pump();
+    },
+
+    /**
+     * Merge is the one N-to-1 operation, so it is a queue-wide action rather
+     * than a per-file target. The result is appended as its own finished job,
+     * which keeps it inside the normal download and ZIP plumbing.
+     */
+    async mergePdfs() {
+      const pdfs = get().jobs.filter((job) => job.from?.id === "pdf");
+      if (pdfs.length < 2) return;
+
+      const id = nextId();
+      const merged: QueueJob = {
+        id,
+        file: pdfs[0].file,
+        fileName: "merged.pdf",
+        size: pdfs.reduce((sum, job) => sum + job.size, 0),
+        from: pdfs[0].from,
+        detectionSource: "magic",
+        to: undefined,
+        tool: "pdf-merge",
+        status: "converting",
+        progress: 0,
+        options: {},
+        outputs: [],
+        startedAt: performance.now(),
+      };
+
+      set((state) => ({ jobs: [...state.jobs, merged] }));
+
+      try {
+        const buffers = await Promise.all(
+          pdfs.map((job) => job.file.arrayBuffer()),
+        );
+
+        const { mergePdfs: run } = await import("@/lib/tools/pdf-tools");
+        const outputs = await run(buffers, "merged.pdf", (value, note) =>
+          patch(id, { progress: value, note }),
+        );
+
+        const materialised: JobOutput[] = outputs.map((output) => {
+          const blob = new Blob([output.buffer], { type: output.mime });
+          return {
+            fileName: output.fileName,
+            blob,
+            url: URL.createObjectURL(blob),
+          };
+        });
+
+        patch(id, {
+          status: "done",
+          progress: 100,
+          note: undefined,
+          outputs: materialised,
+        });
+      } catch (error: unknown) {
+        patch(id, {
+          status: "error",
+          progress: 0,
+          error: {
+            message:
+              error instanceof Error ? error.message : "Merging failed.",
+          },
+        });
+      }
     },
 
     cancel(id) {
@@ -303,7 +428,7 @@ export function summarise(jobs: QueueJob[]) {
     done: jobs.filter((j) => j.status === "done").length,
     converting: jobs.filter((j) => j.status === "converting").length,
     failed: jobs.filter((j) => j.status === "error").length,
-    convertible: jobs.filter((j) => j.from && j.to).length,
+    convertible: jobs.filter((j) => j.from && (j.to || j.tool)).length,
   };
 }
 

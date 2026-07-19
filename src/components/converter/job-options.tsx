@@ -5,6 +5,8 @@ import { getFormat } from "@/lib/formats/catalog";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { useQueue, type QueueJob } from "@/lib/store/queue";
 
+import { ToolOptions } from "./tool-options";
+
 /**
  * Per-file conversion settings.
  *
@@ -23,6 +25,12 @@ export function JobOptions({
   dictionary: Dictionary;
 }) {
   const setOptions = useQueue((state) => state.setOptions);
+
+  // Tools have their own settings; a target format is irrelevant to them.
+  if (job.tool) {
+    return <ToolOptions job={job} tool={job.tool} />;
+  }
+
   const target = job.to ? getFormat(job.to) : undefined;
   if (!target) return null;
 

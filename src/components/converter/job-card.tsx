@@ -18,6 +18,7 @@ import {
   type FormatDef,
 } from "@/lib/formats/catalog";
 import { getTargetsByCategory } from "@/lib/formats/matrix";
+import { getTool, toolValue, toolsFor } from "@/lib/tools/registry";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { LARGE_FILE_BYTES, useQueue, type QueueJob } from "@/lib/store/queue";
 import { cn, formatBytes, formatDuration } from "@/lib/utils";
@@ -88,6 +89,15 @@ export function JobCard({
   const targetsByCategory: Map<FormatCategory, FormatDef[]> = job.from
     ? getTargetsByCategory(job.from.id)
     : new Map();
+  const availableTools = toolsFor(job.from);
+  const activeTool = job.tool ? getTool(job.tool) : undefined;
+
+  const outputBytes = job.outputs.reduce(
+    (sum, output) => sum + output.blob.size,
+    0,
+  );
+  const savedBytes = job.size > 0 ? job.size - outputBytes : 0;
+  const savedPercent = job.size > 0 ? Math.round((savedBytes / job.size) * 100) : 0;
   const isBusy = job.status === "converting";
   const isLarge = job.size > LARGE_FILE_BYTES;
 
@@ -159,7 +169,7 @@ export function JobCard({
             <p className="text-xs text-destructive">
               {dictionary.errors.unknownType}
             </p>
-          ) : targetsByCategory.size === 0 ? (
+          ) : targetsByCategory.size === 0 && availableTools.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               <span className="font-medium text-destructive">
                 {dictionary.errors.noTargets(job.from.label)}
@@ -173,7 +183,7 @@ export function JobCard({
               </label>
               <Select
                 id={`target-${job.id}`}
-                value={job.to ?? ""}
+                value={job.tool ? toolValue(job.tool) : (job.to ?? "")}
                 disabled={isBusy}
                 onChange={(event) => setTarget(job.id, event.target.value)}
                 className="h-8 w-auto min-w-32"
@@ -187,6 +197,18 @@ export function JobCard({
                     ))}
                   </optgroup>
                 ))}
+
+                {/* Tools live in the same control as conversions: one target
+                    picker, rather than a mode switch the user has to discover. */}
+                {availableTools.length > 0 && (
+                  <optgroup label={dictionary.queue.tools}>
+                    {availableTools.map((tool) => (
+                      <option key={tool.id} value={toolValue(tool.id)}>
+                        {tool.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </Select>
 
               <Button
@@ -214,15 +236,24 @@ export function JobCard({
                   variant="primary"
                   size="sm"
                   onClick={() => convert(job.id)}
-                  disabled={!job.to}
+                  disabled={!job.to && !job.tool}
                 >
-                  {dictionary.queue.convertTo} {job.to?.toUpperCase()}
+                  {activeTool
+                    ? activeTool.label
+                    : `${dictionary.queue.convertTo} ${job.to?.toUpperCase() ?? ""}`}
                 </Button>
               ) : null}
             </div>
           )}
 
-          {showOptions && job.from && job.to && (
+          {/* What the selected tool does, so the choice isn't a guess. */}
+          {activeTool && !isBusy && (
+            <p className="text-xs text-muted-foreground">
+              {activeTool.description}
+            </p>
+          )}
+
+          {showOptions && job.from && (job.to || job.tool) && (
             <div id={`options-${job.id}`}>
               <JobOptions job={job} dictionary={dictionary} />
             </div>
@@ -247,6 +278,18 @@ export function JobCard({
             <p className="text-xs text-destructive">
               {job.error.message}
               {job.error.suggestion ? ` ${job.error.suggestion}` : ""}
+            </p>
+          )}
+
+          {/* The whole point of compressing is the number that comes back, so
+              show it rather than making the user compare file sizes by hand. */}
+          {job.status === "done" && savedBytes > 0 && (
+            <p className="text-xs font-medium text-[color:var(--success)]">
+              {formatBytes(savedBytes)} smaller ({savedPercent}% off
+              {job.options.compressionMode === "lossless"
+                ? ", pixel-identical"
+                : ""}
+              )
             </p>
           )}
 

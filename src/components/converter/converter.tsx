@@ -2,7 +2,7 @@
 
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { AnimatePresence, motion } from "framer-motion";
-import { FileArchive, Loader2, Play, Trash2 } from "lucide-react";
+import { Combine, FileArchive, Loader2, Play, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import * as React from "react";
 
@@ -33,8 +33,13 @@ export function Converter({
   className,
 }: ConverterProps) {
   const jobs = useQueue((state) => state.jobs);
-  const { addFiles, convertAll, clearAll, setTargetForAll } = useQueue();
+  const { addFiles, convertAll, clearAll, setTargetForAll, mergePdfs } =
+    useQueue();
   const [isZipping, setIsZipping] = React.useState(false);
+  const [isMerging, setIsMerging] = React.useState(false);
+
+  // Merge is offered only when it could actually do something.
+  const pdfCount = jobs.filter((job) => job.from?.id === "pdf").length;
 
   const stats = summarise(jobs);
   const bulkTargets = commonTargets(jobs);
@@ -50,6 +55,15 @@ export function Converter({
     },
     [addFiles, presetTarget, setTargetForAll, dictionary.queue],
   );
+
+  const handleMerge = async () => {
+    setIsMerging(true);
+    try {
+      await mergePdfs();
+    } finally {
+      setIsMerging(false);
+    }
+  };
 
   const handleZip = async () => {
     setIsZipping(true);
@@ -84,10 +98,13 @@ export function Converter({
               bulkTargets={bulkTargets}
               hasResults={hasResults}
               isZipping={isZipping}
+              canMerge={pdfCount > 1}
+              isMerging={isMerging}
               onConvertAll={convertAll}
               onClearAll={clearAll}
               onTargetAll={setTargetForAll}
               onZip={handleZip}
+              onMerge={handleMerge}
             />
             <QueueList jobs={jobs} dictionary={dictionary} />
           </motion.div>
@@ -103,20 +120,26 @@ function Toolbar({
   bulkTargets,
   hasResults,
   isZipping,
+  canMerge,
+  isMerging,
   onConvertAll,
   onClearAll,
   onTargetAll,
   onZip,
+  onMerge,
 }: {
   dictionary: Dictionary;
   stats: ReturnType<typeof summarise>;
   bulkTargets: ReturnType<typeof commonTargets>;
   hasResults: boolean;
   isZipping: boolean;
+  canMerge: boolean;
+  isMerging: boolean;
   onConvertAll: () => void;
   onClearAll: () => void;
   onTargetAll: (to: string) => void;
   onZip: () => void;
+  onMerge: () => void;
 }) {
   const grouped = React.useMemo(() => {
     const map = new Map<string, typeof bulkTargets>();
@@ -180,6 +203,18 @@ function Toolbar({
         <Play aria-hidden />
         {dictionary.queue.convertAll}
       </Button>
+
+      {/* N-to-1, so it lives here rather than in a per-file target menu. */}
+      {canMerge && (
+        <Button variant="outline" onClick={onMerge} disabled={isMerging}>
+          {isMerging ? (
+            <Loader2 className="animate-spin" aria-hidden />
+          ) : (
+            <Combine aria-hidden />
+          )}
+          Merge PDFs
+        </Button>
+      )}
 
       {hasResults && (
         <Button variant="outline" onClick={onZip} disabled={isZipping}>
