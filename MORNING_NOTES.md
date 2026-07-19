@@ -97,6 +97,32 @@ with **zero console errors and zero failed requests**.
 
 Fixtures live in `testdata/` (88KB, committed) so verification runs from a fresh clone.
 
+## Format coverage after real-file testing
+
+Testing with real-world files found two conversions that were advertised but
+always failed, and several formats that were simply missing:
+
+- **SVG and ICO were broken.** ImageMagick's `supportedFormats` reports both as
+  readable, but its WASM build has no decoder for either — SVG is delegated to an
+  external `inkscape` binary, and ICO raises `NoDecodeDelegateForThisImageFormat`.
+  **The engine's own capability list is not trustworthy**; only a real conversion
+  is. Both now decode through the browser's native `<img>` support instead.
+- **Added as readable sources:** WMV, FLV, MPEG, 3GP, WMA (the ffmpeg build
+  already had the codecs — they were just never listed), plus ODT, PPTX and ODP
+  (ZIP+XML, no new engine needed).
+- **Legacy `.doc` and `.ppt`** are OLE2 binaries with no viable client-side
+  parser. They are now *recognised* and the UI names the format and says to
+  re-save as `.docx`/`.pptx`, instead of a generic "unsupported file".
+
+### Not covered by the automated suite
+
+- **WMV / FLV / MPEG / 3GP / WMA transcoding.** Detection and routing are
+  verified (a `.wmv` is recognised and offers MP4/MP3/…), and the decoders are
+  present in the ffmpeg binary — but I could not generate real fixtures for these
+  locally, so the actual transcode is **unproven**. Try your `.wmv` first.
+- **PPTX/ODP are text extraction only** — slide text and titles come through;
+  layouts, themes and graphics do not. Declared on the format, not discovered.
+
 ## What's stubbed, limited, or deliberately excluded
 
 Nothing is faked. Where something can't be done properly in a browser, it's

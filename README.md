@@ -72,6 +72,14 @@ headers, which means **no COOP/COEP**, which means **no `SharedArrayBuffer`**.
 That is why the ffmpeg engine uses the single-threaded `@ffmpeg/core` build:
 slower on large video, but it works on any host with zero isolation setup.
 
+### An engine's capability list is not evidence
+
+ImageMagick reports SVG and ICO as supported formats. Its WASM build can decode
+neither — SVG is delegated to an external `inkscape` binary that cannot exist in
+WebAssembly, and ICO has no decode delegate at all. Both failed only at runtime,
+on real files. The catalog therefore reflects what has actually been *converted*
+in a browser, not what a library claims; `npm run verify` is what keeps it honest.
+
 ### Conversion support is directional, not symmetric
 
 `src/lib/formats/catalog.ts` tracks `decode` and `encode` separately per format.
@@ -89,7 +97,8 @@ works without any pipeline machinery.
 | Engine | Handles |
 | --- | --- |
 | Canvas (`OffscreenCanvas`) | png/jpg/webp fast path — no WASM download at all |
-| ImageMagick WASM | tiff, ico, bmp, gif, svg rasterisation, everything else |
+| Browser `<img>` + canvas | **SVG and ICO decoding** — ImageMagick's WASM build cannot read either |
+| ImageMagick WASM | tiff, bmp, gif, ico *encoding*, everything else |
 | heic2any (libheif) | HEIC/HEIF sources |
 | pdf-lib | PDF *generation* (images → PDF, plain text → PDF) |
 | pdf.js | PDF *rasterisation* and text extraction |
