@@ -80,7 +80,8 @@ The verified matrix:
 | json → yaml, json → xml | js-yaml / fast-xml-parser |
 | csv → json, csv → xlsx | papaparse / SheetJS |
 | md → html, md → pdf | marked / html2canvas + jsPDF |
-| docx → html, docx → pdf, docx → md | mammoth / turndown + domino |
+| docx → html, docx → md | mammoth / turndown + domino |
+| docx → pdf | docx-preview, original formatting + pagination |
 | styled html → pdf | html2canvas + jsPDF, colours and layout preserved |
 | wav → mp3, wav → flac | ffmpeg.wasm |
 | webm → mp4, webm → gif | ffmpeg.wasm |
@@ -106,6 +107,12 @@ excluded from the format catalog so the UI never offers it:
   is a different problem entirely. All three work fine as *sources*.
 - **DOCX output** — mammoth reads DOCX well; writing valid OOXML has no good
   client-side library. DOCX → pdf/html/md/txt all work.
+- **`docx → html` still uses mammoth**, so that output is clean semantic HTML
+  *without* the original colours and fonts — unlike `docx → pdf`, which now
+  preserves them via docx-preview. If you want the HTML output to look like the
+  Word file too, that's the same renderer pointed at a different serializer;
+  say the word. Kept as-is for now because semantic HTML is usually what people
+  want when converting to HTML, and it's what `docx → md` depends on.
 - **Document → PDF is rendered, so its text is not selectable.** It preserves
   colours, headings, tables and layout by laying the document out in an offscreen
   iframe and painting it — which means each page is an image. No browser API emits
