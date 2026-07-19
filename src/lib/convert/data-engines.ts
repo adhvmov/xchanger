@@ -3,6 +3,13 @@
 import type { JsonMap } from "@iarna/toml";
 
 import { resolveEngine } from "@/lib/formats/matrix";
+
+import {
+  decodeText,
+  documentToHtml,
+  htmlToText,
+  rtfToText,
+} from "./document-html";
 import { baseName } from "@/lib/utils";
 
 import {
@@ -23,12 +30,7 @@ import {
 
 type ProgressFn = (value: number, note?: string) => void;
 
-const decoder = new TextDecoder();
 const encoder = new TextEncoder();
-
-function text(buffer: ArrayBuffer): string {
-  return decoder.decode(buffer);
-}
 
 function output(
   content: string | Uint8Array,
@@ -221,111 +223,6 @@ async function convertSpreadsheet(
 
 // ----------------------------------------------------------------- documents
 
-/** Strips RTF control words. Best-effort: styling is intentionally dropped. */
-function rtfToText(source: string): string {
-  return source
-    .replace(/\\'([0-9a-f]{2})/gi, (_m, hex: string) =>
-      String.fromCharCode(parseInt(hex, 16)),
-    )
-    .replace(/\\par[d]?/g, "\n")
-    .replace(/\{\\\*[^}]*\}/g, "")
-    .replace(/\\[a-z]+-?\d*\s?/gi, "")
-    .replace(/[{}]/g, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-function htmlToText(html: string): string {
-  return html
-    .replace(/<\s*(script|style)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, "")
-    .replace(/<\s*br\s*\/?\s*>/gi, "\n")
-    .replace(/<\s*\/\s*(p|div|h[1-6]|li|tr)\s*>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-function wrapHtmlDocument(body: string, title: string): string {
-  return `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title>
-<style>
-  body { font-family: system-ui, -apple-system, sans-serif; line-height: 1.6;
-         max-width: 42rem; margin: 3rem auto; padding: 0 1.25rem; }
-  img { max-width: 100%; height: auto; }
-  pre { overflow-x: auto; padding: 1rem; background: #f4f4f5; border-radius: .5rem; }
-  table { border-collapse: collapse; }
-  td, th { border: 1px solid #d4d4d8; padding: .375rem .625rem; }
-</style>
-</head>
-<body>
-${body}
-</body>
-</html>`;
-}
-
-/** Normalises any supported document source into HTML, the hub format. */
-async function documentToHtml(
-  request: ConvertRequest,
-  onProgress: ProgressFn,
-): Promise<string> {
-  const { from, buffer, fileName } = request;
-
-  switch (from) {
-    case "docx": {
-      const mammoth = await import("mammoth");
-      onProgress(40, "Reading document");
-      const result = await mammoth.convertToHtml({
-        arrayBuffer: buffer,
-      });
-      return wrapHtmlDocument(result.value, baseName(fileName));
-    }
-    case "md": {
-      const { marked } = await import("marked");
-      const rendered = await marked.parse(text(buffer), { async: true });
-      return wrapHtmlDocument(rendered, baseName(fileName));
-    }
-    case "html":
-      return text(buffer);
-    case "txt":
-      return wrapHtmlDocument(
-        text(buffer)
-          .split(/\n{2,}/)
-          .map(
-            (para) =>
-              `<p>${para
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/\n/g, "<br>")}</p>`,
-          )
-          .join("\n"),
-        baseName(fileName),
-      );
-    case "rtf":
-      return wrapHtmlDocument(
-        rtfToText(text(buffer))
-          .split(/\n{2,}/)
-          .map((para) => `<p>${para.replace(/\n/g, "<br>")}</p>`)
-          .join("\n"),
-        baseName(fileName),
-      );
-    default:
-      throw new ConvertError(
-        `Cannot read ${from.toUpperCase()} documents.`,
-        "unsupported",
-      );
-  }
-}
-
 async function convertDocument(
   request: ConvertRequest,
   onProgress: ProgressFn,
@@ -334,7 +231,7 @@ async function convertDocument(
 
   // txt from a text-ish source shouldn't detour through HTML markup.
   if (to === "txt" && request.from === "rtf") {
-    return [output(rtfToText(text(request.buffer)), fileName, "txt")];
+    return [output(rtfToText(decodeText(request.buffer)), fileName, "txt")];
   }
 
   const html = await documentToHtml(request, onProgress);
@@ -485,7 +382,7 @@ export async function convertData(
   switch (engine) {
     case "data": {
       onProgress(30);
-      const parsed = await parseStructured(text(request.buffer), request.from);
+      const parsed = await parseStructured(decodeText(request.buffer), request.from);
       onProgress(65);
       const serialised = await serialiseStructured(parsed, request.to);
       return [output(serialised, request.fileName, request.to)];

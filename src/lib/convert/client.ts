@@ -28,8 +28,19 @@ interface PendingJob {
   onProgress?: (value: number, note?: string) => void;
 }
 
-/** Engines that already thread internally and must not be nested in a worker. */
-const MAIN_THREAD_ENGINES = new Set<EngineId>(["ffmpeg", "pdf-render"]);
+/**
+ * Engines that cannot run in a worker.
+ *
+ * ffmpeg and pdf-render already thread internally, so nesting them in another
+ * worker buys nothing and breaks on older Safari. `document-pdf` is different:
+ * it needs a real layout engine to preserve a document's styling, and a worker
+ * has no DOM at all.
+ */
+const MAIN_THREAD_ENGINES = new Set<EngineId>([
+  "ffmpeg",
+  "pdf-render",
+  "document-pdf",
+]);
 
 export function runsOnMainThread(engine: EngineId): boolean {
   return MAIN_THREAD_ENGINES.has(engine);

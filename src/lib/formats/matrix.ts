@@ -29,6 +29,7 @@ export type EngineId =
   | "pdf-create"
   | "pdf-render"
   | "document"
+  | "document-pdf"
   | "spreadsheet"
   | "data"
   | "ffmpeg"
@@ -65,12 +66,24 @@ export const CONVERSION_RULES: readonly ConversionRule[] = [
   // Extracting a PDF's text layer needs the same parser as rendering.
   { from: ["pdf"], to: ["txt"], engine: "pdf-render" },
 
+  /**
+   * Documents that carry styling are rendered to PDF by a real layout engine
+   * so colours, tables and layout survive. This rule is listed first because
+   * `resolveEngine` takes the first match, and the rules below also mention
+   * these formats.
+   *
+   * `txt` is deliberately absent: plain text has no design to preserve, so it
+   * goes down the text path instead and comes out as real selectable text
+   * rather than a picture of text.
+   */
+  { from: ["docx", "md", "html", "rtf"], to: ["pdf"], engine: "document-pdf" },
+
   // Documents route through HTML as the common intermediate representation.
-  { from: ["docx"], to: ["html", "md", "txt", "pdf"], engine: "document" },
-  { from: ["md"], to: ["html", "txt", "pdf"], engine: "document" },
-  { from: ["html"], to: ["md", "txt", "pdf"], engine: "document" },
+  { from: ["docx"], to: ["html", "md", "txt"], engine: "document" },
+  { from: ["md"], to: ["html", "txt"], engine: "document" },
+  { from: ["html"], to: ["md", "txt"], engine: "document" },
   { from: ["txt"], to: ["md", "html", "pdf"], engine: "document" },
-  { from: ["rtf"], to: ["txt", "html", "md", "pdf"], engine: "document" },
+  { from: ["rtf"], to: ["txt", "html", "md"], engine: "document" },
 
   // Spreadsheets interconvert, and can spill into data formats.
   { from: SHEET_SOURCES, to: SHEET_TARGETS, engine: "spreadsheet" },

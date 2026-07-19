@@ -18,7 +18,7 @@ const BASE_URL = process.argv[2] ?? "http://localhost:4173";
 const FIXTURES = resolve(process.argv[3] ?? "testdata");
 
 /**
- * [fixture, target] pairs, optionally with `expectError`.
+ * [fixture, target] pairs, optionally with `expectError` or `minBytes`.
  *
  * An expected error is a real assertion, not a skip: the generated clip has no
  * audio track, so asking for MP3 *should* fail — and it should fail with a
@@ -40,6 +40,9 @@ const CASES = [
   ["sample.docx", "html"],
   ["sample.docx", "pdf"],
   ["sample.docx", "md"],
+  // Styled HTML through the visual PDF path — a text-only render would come
+  // out around 1KB, so the size floor catches a silent regression to it.
+  ["styled.html", "pdf", { minBytes: 20000 }],
   ["tone.wav", "mp3"],
   ["tone.wav", "flac"],
   ["doc.pdf", "jpg"],
@@ -154,8 +157,15 @@ try {
         return { name: link.getAttribute("download"), size: blob.size };
       });
 
-      if (!output.size || output.size < 8) {
-        throw new Error(`output suspiciously small (${output.size} bytes)`);
+      // A size floor is how a *silent quality* regression is caught. A styled
+      // document rendered as flat text still "succeeds" and still produces a
+      // downloadable PDF — it just throws away every colour and layout. Only
+      // the byte count distinguishes that from a real render.
+      const floor = options.minBytes ?? 8;
+      if (!output.size || output.size < floor) {
+        throw new Error(
+          `output suspiciously small (${output.size} bytes, expected at least ${floor})`,
+        );
       }
 
       results.push({

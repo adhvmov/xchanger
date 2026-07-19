@@ -48,6 +48,11 @@ async function runOnMainThread(
     return convertWithFfmpeg(request, report, args.signal);
   }
 
+  if (engine === "document-pdf") {
+    const { convertHtmlToPdf } = await import("./html-to-pdf");
+    return convertHtmlToPdf(request, report, args.signal);
+  }
+
   const { convertPdfSource } = await import("./pdf-render");
   return convertPdfSource(request, report, args.signal);
 }
