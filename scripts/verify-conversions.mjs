@@ -43,6 +43,11 @@ const CASES = [
   // Styled HTML through the visual PDF path — a text-only render would come
   // out around 1KB, so the size floor catches a silent regression to it.
   ["styled.html", "pdf", { minBytes: 20000 }],
+  // Fidelity guards. A DOCX rendered by mammoth loses colour, fonts, sizes,
+  // alignment and Word rules, and lands around 10KB; a faithful render is
+  // several times that. The floor is what catches a silent regression to it.
+  ["rich.docx", "pdf", { minBytes: 40000 }],
+  ["rich.html", "pdf", { minBytes: 30000 }],
   ["tone.wav", "mp3"],
   ["tone.wav", "flac"],
   ["doc.pdf", "jpg"],
