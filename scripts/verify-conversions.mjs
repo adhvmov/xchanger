@@ -48,6 +48,9 @@ const CASES = [
   // several times that. The floor is what catches a silent regression to it.
   ["rich.docx", "pdf", { minBytes: 40000 }],
   ["rich.html", "pdf", { minBytes: 30000 }],
+  // A 20-page document. One tall canvas would exceed the browser ceiling and
+  // come back blank, so a small output here means chunked rendering broke.
+  ["long.html", "pdf", { minBytes: 2_000_000 }],
   // Formats ImageMagick claims to read but its WASM build cannot decode at
   // all — these must go through the browser-native raster path.
   ["sample.svg", "png", { minBytes: 1000 }],

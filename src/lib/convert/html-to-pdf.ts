@@ -45,6 +45,80 @@ const PX_TO_PT = 72 / 96;
 /** 2x supersampling keeps text crisp; beyond this, memory outruns the gain. */
 const RENDER_SCALE = 2;
 
+/**
+ * Conservative canvas ceilings, chosen to hold on the strictest engine rather
+ * than the most generous.
+ *
+ * Browsers cap canvases in two independent ways and neither raises an error
+ * when exceeded — the canvas just comes back blank, which surfaces as a
+ * mysteriously empty PDF rather than a failure. Firefox caps each side at
+ * 32767px; Chrome allows 65535 per side but limits total area; iOS Safari is
+ * far stricter on area. These values stay inside all of them.
+ */
+const MAX_CANVAS_DIMENSION = 16_384;
+const MAX_CANVAS_AREA = 24_000_000;
+
+/** How many pages can be painted in one pass without risking a blank canvas. */
+function pagesPerChunk(widthPx: number, pageHeightPx: number): number {
+  const byDimension = Math.floor(MAX_CANVAS_DIMENSION / pageHeightPx);
+  const byArea = Math.floor(MAX_CANVAS_AREA / widthPx / pageHeightPx);
+  return Math.max(1, Math.min(byDimension, byArea));
+}
+
+/**
+ * Beyond this many pages the render scale drops.
+ *
+ * Every page is a full-page image, so file size grows with the square of the
+ * scale. At 2x a long report runs to hundreds of KB per page; 1.5x is still
+ * comfortably sharp on screen and in print, and roughly halves the result.
+ */
+const LONG_DOCUMENT_PAGES = 8;
+const LONG_DOCUMENT_SCALE = 1.5;
+
+/**
+ * Detects a page with nothing on it.
+ *
+ * `scrollHeight` includes the body's bottom padding, so a document ending near
+ * a page boundary spills a few blank pixels onto one more page — and the PDF
+ * gets a stray empty sheet at the end. Pixels are sampled on a coarse grid
+ * rather than read exhaustively; a page with any real content trips it almost
+ * immediately.
+ */
+function isBlankPage(canvas: HTMLCanvasElement, background: string): boolean {
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context || canvas.width === 0 || canvas.height === 0) return false;
+
+  const reference = parseRgb(background) ?? [255, 255, 255];
+  const step = 6;
+
+  try {
+    const { data, width, height } = context.getImageData(
+      0,
+      0,
+      canvas.width,
+      canvas.height,
+    );
+
+    for (let y = 0; y < height; y += step) {
+      for (let x = 0; x < width; x += step) {
+        const i = (y * width + x) * 4;
+        // Tolerance absorbs JPEG-ish noise and subpixel antialiasing.
+        if (
+          Math.abs(data[i] - reference[0]) > 12 ||
+          Math.abs(data[i + 1] - reference[1]) > 12 ||
+          Math.abs(data[i + 2] - reference[2]) > 12
+        ) {
+          return false;
+        }
+      }
+    }
+    return true;
+  } catch {
+    // A tainted canvas cannot be read; assume it has content.
+    return false;
+  }
+}
+
 interface RenderedPage {
   canvas: HTMLCanvasElement;
   widthPt: number;
@@ -326,66 +400,107 @@ async function renderFlowPages(
     onProgress(45, "Rendering layout");
 
     const { default: html2canvas } = await import("html2canvas-pro");
-    const full = await html2canvas(frameDocument.body, {
-      scale: RENDER_SCALE,
-      backgroundColor: background,
-      width: PAGE_WIDTH_PX,
-      height: contentHeight,
-      windowWidth: PAGE_WIDTH_PX,
-      windowHeight: contentHeight,
-      useCORS: true,
-      logging: false,
-    });
 
-    // Slice the tall render into page-sized canvases.
-    const sliceHeight = Math.floor(PAGE_HEIGHT_PX * RENDER_SCALE);
-    const pageCount = Math.max(1, Math.ceil(full.height / sliceHeight));
+    const pageCount = Math.max(1, Math.ceil(contentHeight / PAGE_HEIGHT_PX));
+    // Long documents render slightly smaller, because each page is a full-page
+    // image and size grows with the square of the scale.
+    const scale =
+      pageCount > LONG_DOCUMENT_PAGES ? LONG_DOCUMENT_SCALE : RENDER_SCALE;
+    const sliceHeight = Math.floor(PAGE_HEIGHT_PX * scale);
+    const chunkPages = pagesPerChunk(PAGE_WIDTH_PX * scale, sliceHeight);
     const pages: RenderedPage[] = [];
 
-    for (let index = 0; index < pageCount; index += 1) {
+    // Render a few pages at a time rather than the whole document at once.
+    // A single tall canvas hits the browser's hard ceiling — 32767px per side
+    // in Firefox, and a total-area cap as low as ~16M pixels on iOS Safari —
+    // at which point the canvas silently comes back blank instead of throwing.
+    // Chunking also caps peak memory at a few pages rather than the entire
+    // document, which is what actually breaks on a 50-page file.
+    for (let start = 0; start < pageCount; start += chunkPages) {
       if (signal?.aborted) {
         throw new ConvertError("Conversion cancelled.", "cancelled");
       }
 
-      const sourceY = index * sliceHeight;
-      const sourceHeight = Math.min(sliceHeight, full.height - sourceY);
-
-      const slice = document.createElement("canvas");
-      slice.width = full.width;
-      slice.height = sourceHeight;
-
-      const context = slice.getContext("2d");
-      if (!context) {
-        throw new ConvertError("Could not create a canvas.", "encode-failed");
-      }
-      context.fillStyle = background;
-      context.fillRect(0, 0, slice.width, sourceHeight);
-      context.drawImage(
-        full,
-        0,
-        sourceY,
-        full.width,
-        sourceHeight,
-        0,
-        0,
-        full.width,
-        sourceHeight,
+      const count = Math.min(chunkPages, pageCount - start);
+      const chunkTop = start * PAGE_HEIGHT_PX;
+      const chunkHeight = Math.min(
+        count * PAGE_HEIGHT_PX,
+        contentHeight - chunkTop,
       );
 
-      pages.push({
-        canvas: slice,
-        widthPt: PAGE_WIDTH_PT,
-        // A short final page keeps its aspect ratio instead of stretching.
-        heightPt: (sourceHeight / sliceHeight) * PAGE_HEIGHT_PT,
-        background,
+      const chunk = await html2canvas(frameDocument.body, {
+        scale,
+        backgroundColor: background,
+        // `y` selects the slice of the document to paint, so each pass only
+        // ever allocates a few pages' worth of pixels.
+        y: chunkTop,
+        width: PAGE_WIDTH_PX,
+        height: chunkHeight,
+        windowWidth: PAGE_WIDTH_PX,
+        windowHeight: contentHeight,
+        useCORS: true,
+        logging: false,
       });
 
-      onProgress(45 + (30 * (index + 1)) / pageCount);
+      if (chunk.width === 0 || chunk.height === 0) {
+        throw new ConvertError(
+          "This document is too large for the browser to render.",
+          "out-of-memory",
+        );
+      }
+
+      for (let offset = 0; offset < count; offset += 1) {
+        const sourceY = offset * sliceHeight;
+        if (sourceY >= chunk.height) break;
+        const sourceHeight = Math.min(sliceHeight, chunk.height - sourceY);
+
+        const slice = document.createElement("canvas");
+        slice.width = chunk.width;
+        slice.height = sourceHeight;
+
+        const context = slice.getContext("2d");
+        if (!context) {
+          throw new ConvertError("Could not create a canvas.", "encode-failed");
+        }
+        context.fillStyle = background;
+        context.fillRect(0, 0, slice.width, sourceHeight);
+        context.drawImage(
+          chunk,
+          0,
+          sourceY,
+          chunk.width,
+          sourceHeight,
+          0,
+          0,
+          chunk.width,
+          sourceHeight,
+        );
+
+        pages.push({
+          canvas: slice,
+          widthPt: PAGE_WIDTH_PT,
+          // A short final page keeps its aspect ratio instead of stretching.
+          heightPt: (sourceHeight / sliceHeight) * PAGE_HEIGHT_PT,
+          background,
+        });
+      }
+
+      // Release the chunk before painting the next one.
+      chunk.width = 0;
+      chunk.height = 0;
+
+      onProgress(45 + (30 * Math.min(pageCount, start + count)) / pageCount);
     }
 
-    // The tall source canvas can be tens of megabytes; release it now.
-    full.width = 0;
-    full.height = 0;
+    // Drop trailing blank pages caused by the body's bottom padding spilling
+    // past a page boundary, so the PDF doesn't end on an empty sheet.
+    while (pages.length > 1 && isBlankPage(pages.at(-1)!.canvas, background)) {
+      const dropped = pages.pop();
+      if (dropped) {
+        dropped.canvas.width = 0;
+        dropped.canvas.height = 0;
+      }
+    }
 
     return pages;
   } finally {
